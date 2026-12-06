@@ -241,6 +241,26 @@
         "</svg>"
     },
     {
+      id: "hisko",
+      title: "Hiško",
+      subtitle: "Povpraševanja za hišnega mojstra",
+      url: "https://hisko.vercel.app/admin",
+      accent: "#a78bfa",
+      accent2: "#f472b6",
+      // samo admin; Hiško ima svojo Supabase bazo, zato brez žetona huba
+      adminOnly: true,
+      noToken: true,
+      icon:
+        // Polna hiška z izrezano kljukico — enako kot ikona aplikacije Hiško.
+        '<svg viewBox="3 3 18 18" fill="currentColor">' +
+        '<defs><mask id="hisko-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">' +
+        '<rect width="24" height="24" fill="#fff"/>' +
+        '<path d="M9.2 14.3l2 2 3.75-3.95" fill="none" stroke="#000" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>' +
+        "</mask></defs>" +
+        '<path d="M12 5.8 18.2 11v7.2H5.8V11z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" mask="url(#hisko-cut)"/>' +
+        "</svg>"
+    },
+    {
       id: "zaganjalnik",
       title: "Zaganjalnik",
       subtitle: "DevHost na domačem PC",
