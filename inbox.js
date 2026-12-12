@@ -35,7 +35,8 @@
   }
 
   function senderLabel(t) {
-    if (t.sender_id === uid) return t._arrive ? "Prihaja s tvoje druge naprave" : "S tvoje druge naprave";
+    if (t._local) return "Nalagam s te naprave";
+    if (t.sender_id === uid) return t._arrive ? "Prihaja s tvoje druge naprave" : "Od tebe";
     var n = (names[t.sender_id] || "Nekdo").split(/\s+/)[0];
     return n + (t._arrive ? " ti pošilja" : " ti je poslal");
   }
@@ -47,7 +48,7 @@
     badge.hidden = n === 0;
   }
 
-  // Računalnik (desna polovica plošče): Šeri je okvir pod klepetom, viden tudi prazen.
+  // Šeri je zložljiv okvir (na računalniku pod klepetom), viden tudi prazen.
   var wideMq = window.matchMedia ? window.matchMedia("(min-width: 1000px)") : null;
   function wide() { return !!(wideMq && wideMq.matches); }
   if (wideMq && wideMq.addEventListener) wideMq.addEventListener("change", function () { render(); });
@@ -107,7 +108,8 @@
     var now = Date.now();
     items = items.filter(function (t) { return Date.parse(t.expires_at) > now; });
     box.innerHTML = "";
-    var boxed = wide() && !!uid;
+    // okvir (glava, zložljiv) na računalniku in telefonu
+    var boxed = !!uid;
     box.classList.toggle("is-box", boxed);
     box.classList.toggle("is-collapsed", boxed && collapsed());
     box.hidden = items.length === 0 && !boxed;
@@ -125,14 +127,27 @@
     if (items.length) box.appendChild(allBar(arrived, arrived.length >= 2 && arrived.length === items.length));
     var list = document.createElement("div");
     list.className = "seri-in-list is-" + view;
-    items.forEach(function (t) { list.appendChild(card(t)); });
+    if (view === "masonry") {
+      // galerija po vrsticah: 1. levo, 2. desno, 3. levo … → najnovejše zgoraj v vseh stolpcih,
+      // starejše se odrivajo navzdol (CSS stolpci bi najprej napolnili cel levi stolpec)
+      var n = masonryCols(), cols = [];
+      for (var ci = 0; ci < n; ci++) {
+        var col = document.createElement("div");
+        col.className = "seri-in-col";
+        cols.push(col);
+        list.appendChild(col);
+      }
+      items.forEach(function (t, i) { cols[i % n].appendChild(card(t)); });
+    } else {
+      items.forEach(function (t) { list.appendChild(card(t)); });
+    }
     if (items.length) box.appendChild(list);
     updateBadge();
     signThumbs();
   }
 
   /* ---------- Predogled v ikoni (slike in videi): barvni rob ostane, znotraj sličica ---------- */
-  function hasThumb(t) { return !t._noThumb && (S.isImage(t.name, t.mime) || S.isVideo(t.name, t.mime)); }
+  function hasThumb(t) { return !t._local && !t._noThumb && (S.isImage(t.name, t.mime) || S.isVideo(t.name, t.mime)); }
 
   function applyThumb(icon, t) {
     var url = thumbs[t.path];
@@ -230,13 +245,17 @@
     dl.className = "seri-in-dl";
     dl.innerHTML = DL_ICON + "<span>" + (t.downloaded_at ? "Znova" : "Prenesi") + "</span>";
     dl.addEventListener("click", function () { download(t, dl); });
+    if (t._local) dl.disabled = true;
 
     var rm = document.createElement("button");
     rm.type = "button";
     rm.className = "seri-in-x";
     rm.setAttribute("aria-label", "Odstrani");
     rm.innerHTML = X_ICON;
-    rm.addEventListener("click", function () { remove(t, el); });
+    rm.addEventListener("click", function () {
+      if (t._local) { t._cancel(); return; }
+      remove(t, el);
+    });
 
     el.appendChild(icon);
     el.appendChild(body);
@@ -275,6 +294,18 @@
   try { view = localStorage.getItem("seri-view") || "list"; } catch (e) {}
   if (!VIEWS.some(function (v) { return v.id === view; })) view = "list";
   function viewSvg(v) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + v.icon + "</svg>"; }
+
+  // število stolpcev galerije po širini okvirja (vsaj 2, ~180 px na stolpec)
+  function masonryCols() {
+    var w = box.clientWidth || innerWidth;
+    return Math.max(2, Math.min(4, Math.floor(w / 180)));
+  }
+  var lastCols = 0;
+  window.addEventListener("resize", function () {
+    if (view !== "masonry" || !items.length) return;
+    var n = masonryCols();
+    if (n !== lastCols) { lastCols = n; render(); }
+  });
 
   function viewMenu(btn) {
     var old = document.querySelector(".seri-view-menu");
@@ -528,6 +559,100 @@
     });
   }
 
+  /* ---------- Spust datotek v okvir (računalnik): naloži jih sebi ---------- */
+  var dropDepth = 0;
+  function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") !== -1; }
+  function dropOn(on) { box.classList.toggle("is-drop", on); }
+  box.addEventListener("dragenter", function (e) {
+    if (!hasFiles(e) || !uid) return;
+    e.preventDefault();
+    dropDepth++;
+    dropOn(true);
+  });
+  box.addEventListener("dragover", function (e) {
+    if (!hasFiles(e) || !uid) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  });
+  box.addEventListener("dragleave", function () {
+    dropDepth = Math.max(0, dropDepth - 1);
+    if (!dropDepth) dropOn(false);
+  });
+  box.addEventListener("drop", function (e) {
+    if (!hasFiles(e) || !uid) return;
+    e.preventDefault();
+    dropDepth = 0;
+    dropOn(false);
+    var files = Array.prototype.slice.call(e.dataTransfer.files || []);
+    if (!files.length) return;
+    if (collapsed()) { try { localStorage.setItem(COLLAPSE_KEY, "0"); } catch (x) {} }
+    var big = files.filter(function (f) { return f.size > S.MAX_BYTES; });
+    files = files.filter(function (f) { return f.size <= S.MAX_BYTES && f.size > 0; });
+    if (big.length) toast(big.length === 1 ? big[0].name + " je prevelika (največ " + S.MAX_LABEL + ")." : big.length + " datotek je prevelikih (največ " + S.MAX_LABEL + ").");
+    files.forEach(selfUpload);
+    render();
+  });
+  // če spust konča drugje (Esc, izven okna)
+  window.addEventListener("dragend", function () { dropDepth = 0; dropOn(false); });
+  window.addEventListener("drop", function () { dropDepth = 0; dropOn(false); });
+
+  function selfUpload(file) {
+    var path = uid + "/" + S.uuid();
+    var now = Date.now();
+    var t = {
+      id: "local-" + S.uuid(), sender_id: uid, recipient_id: uid, path: path,
+      name: file.name || "datoteka", size: file.size, mime: file.type || null, r2: true,
+      created_at: new Date(now).toISOString(), expires_at: new Date(now + 24 * 3600 * 1000).toISOString(),
+      downloaded_at: null, _local: true, _arrive: true, _pct: 0, _new: true
+    };
+    var up = S.upload(sb(), S.BUCKET, path, file, function (p) {
+      t._pct = p;
+      var bar = box.querySelector('.seri-in[data-id="' + t.id + '"] .seri-in-bar');
+      if (bar) {
+        bar.firstChild.style.width = p + "%";
+        bar.lastChild.textContent = Math.round(p) + " %";
+      }
+    });
+    var cancelled = false;
+    t._cancel = function () { cancelled = true; up.abort(); drop(); };
+    function drop() { items = items.filter(function (x) { return x !== t; }); render(); }
+    items.unshift(t);
+    up.promise.then(function () {
+      if (cancelled) throw new Error("abort");
+      return sb().from("seri_transfers")
+        .insert({ recipient_id: uid, path: path, name: t.name, size: t.size, mime: t.mime, r2: true })
+        .select("id, sender_id, recipient_id, path, name, size, mime, r2, created_at, downloaded_at, expires_at")
+        .single();
+    }).then(function (res) {
+      if (res.error || !res.data) {
+        S.removeFiles(sb(), S.BUCKET, [{ path: path, r2: true }]).catch(function () {});
+        throw new Error("row");
+      }
+      var row = res.data;
+      row._landed = true;
+      // realtime je morda vrstico že dodal → zamenjaj začasno kartico ali jo odstrani
+      var dup = items.some(function (x) { return x.id === row.id; });
+      items = dup ? items.filter(function (x) { return x !== t; }) : items.map(function (x) { return x === t ? row : x; });
+      render();
+    }).catch(function (err) {
+      if (cancelled || (err && err.message === "abort")) return;
+      drop();
+      toast(t.name + ": nalaganje ni uspelo.");
+    });
+  }
+
+  function toast(msg) {
+    var el = document.querySelector(".toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "toast";
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add("is-visible");
+    setTimeout(function () { el.classList.remove("is-visible"); }, 3500);
+  }
+
   function loadNames() {
     return sb().rpc("seri_users").then(function (res) {
       (res.data || []).forEach(function (u) { names[u.id] = u.name; });
@@ -553,7 +678,7 @@
         { event: "INSERT", schema: "public", table: "seri_transfers", filter: "recipient_id=eq." + uid },
         function (payload) {
           var t = payload.new;
-          if (!t || items.some(function (x) { return x.id === t.id; })) return;
+          if (!t || items.some(function (x) { return x.id === t.id || (x._local && x.path === t.path); })) return;
           t._new = true;
           t._arrive = true;
           t._pct = 0;

@@ -2427,3 +2427,224 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 .is-masonry .seri-in-dl svg, .is-grid .seri-in-dl svg { width: 15px; height: 15px; }
 .is-masonry .seri-in-x, .is-grid .seri-in-x { width: 30px; height: 30px; }
 .is-masonry .seri-in.is-leaving, .is-grid .seri-in.is-leaving { transform: scale(.94); }
+
+/* galerija: podatki znotraj slike (ime + vrsta zgoraj, velikost/čas spodaj levo, prenos spodaj desno) */
+.is-masonry .seri-in { display: block; padding: 0; }
+.is-masonry .seri-in-icon { display: grid; }
+.is-masonry .seri-in-body {
+  position: absolute;
+  inset: 3px;
+  display: block;
+  border-radius: 13px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, .55), transparent 30%, transparent 62%, rgba(0, 0, 0, .62));
+  pointer-events: none; /* klik gre skozi na sličico (predogled) */
+  text-align: left;
+}
+.is-masonry .seri-in-name {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  right: 58px;
+  color: #fff;
+  font-size: .82rem;
+  line-height: 1.3;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+}
+.is-masonry .seri-in-meta {
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  right: 84px;
+  color: rgba(255, 255, 255, .92);
+  font-size: .7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+}
+.is-masonry .seri-in-bar { position: absolute; left: 10px; right: 10px; bottom: 34px; }
+.is-masonry .seri-in-dl {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  padding: 7px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+}
+.is-masonry .seri-in-x {
+  position: absolute;
+  right: 46px;
+  bottom: 9px;
+  width: 29px;
+  height: 29px;
+  background: rgba(0, 0, 0, .45);
+  color: #fff;
+}
+.is-masonry .seri-in-x:hover { background: rgba(0, 0, 0, .65); color: #fff; }
+/* brez sličice (PDF, ZIP …): ime čez barvno ploskev, končnica na sredini */
+.is-masonry .seri-in-icon:not(.has-thumb) { min-height: 120px; }
+.is-masonry .seri-in-icon:not(.has-thumb) + .seri-in-body .seri-in-name { right: 10px; }
+/* trajanje videa: na sredini s ▶ (spodaj levo je velikost) */
+.is-masonry .seri-in-icon[data-dur]::after {
+  content: "▶  " attr(data-dur);
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  padding: 5px 12px;
+  font-size: .75rem;
+  white-space: pre;
+}
+
+/* galerija: tanjša barvna obroba okoli slike (3 px → 1,5 px) */
+.is-masonry .seri-in-icon.has-thumb { padding: 1.5px; }
+.is-masonry .seri-in-icon.has-thumb img,
+.is-masonry .seri-in-icon.has-thumb video,
+.is-masonry .seri-in-icon.has-thumb canvas { border-radius: 14.5px; }
+.is-masonry .seri-in-body { inset: 1.5px; border-radius: 14.5px; }
+.is-masonry .seri-in-icon.has-thumb::before { top: 1.5px; right: 1.5px; border-radius: 0 14.5px 0 11px; }
+
+/* galerija: ime v svoji vrstici nad sliko (čez celo širino), značka formata v kotu slike */
+.is-masonry .seri-in-icon.has-thumb { padding: 26px 1.5px 1.5px; }
+.is-masonry .seri-in-icon.has-thumb img,
+.is-masonry .seri-in-icon.has-thumb video,
+.is-masonry .seri-in-icon.has-thumb canvas { border-radius: 6px 6px 14.5px 14.5px; }
+.is-masonry .seri-in-icon.has-thumb + .seri-in-body {
+  inset: 26px 1.5px 1.5px;
+  border-radius: 6px 6px 14.5px 14.5px;
+  background: linear-gradient(to bottom, transparent 62%, rgba(0, 0, 0, .62));
+}
+.is-masonry .seri-in-icon.has-thumb + .seri-in-body .seri-in-name {
+  top: -26px;
+  left: 10px;
+  right: 10px;
+  line-height: 26px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+.is-masonry .seri-in-icon.has-thumb::before {
+  top: 33px;
+  right: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+}
+
+/* značka formata v desnem zgornjem kotu slike (pod vrstico z imenom), rob se ujema s sliko */
+.is-masonry .seri-in-icon.has-thumb::before {
+  top: 26px;
+  right: 1.5px;
+  height: auto;
+  padding: 4px 9px;
+  line-height: 1.2;
+  border-radius: 0 6px 0 11px;
+  background: linear-gradient(140deg, var(--doc-a), var(--doc-b));
+  box-shadow: none;
+}
+.is-masonry .seri-in-icon.has-thumb + .seri-in-body .seri-in-name { right: 10px; }
+/* skrito besedilo končnice v ikoni ne sme zasesti vrstice nad sliko */
+.is-masonry .seri-in-icon.has-thumb { display: block; font-size: 0; line-height: 0; }
+.is-masonry .seri-in-icon.has-thumb::after { line-height: 1.3; }
+/* značka formata: temna, da se loči od barvne vrstice z imenom */
+.is-masonry .seri-in-icon.has-thumb::before {
+  background: rgba(8, 10, 22, .62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: #fff;
+}
+
+/* vrstica nad datotekami: gumbi zgoraj levo, število in velikost pod njimi desno */
+.seri-in-all { flex-direction: column; align-items: stretch; gap: 6px; }
+.seri-in-all-acts { order: 1; justify-content: flex-start; }
+.seri-in-all-txt { order: 2; max-width: 100%; padding-right: 4px; text-align: right; }
+/* Prenesi vse: obrobljen gumb kot sosednja (pogled, koš), da se loči od barvnih gumbov na datotekah */
+.seri-in-all .seri-in-all-btn {
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+  transition: border-color .15s ease, color .15s ease, transform .15s ease;
+}
+.seri-in-all .seri-in-all-btn svg { color: #ec4899; }
+.seri-in-all .seri-in-all-btn:hover:not(:disabled), .seri-in-all .seri-in-all-btn:focus-visible { border-color: #ec4899; outline: none; transform: none; }
+.seri-in-all .seri-in-all-btn:active:not(:disabled) { transform: scale(.96); }
+
+/* galerija in mreža: »liquid glass« okvir namesto vpadljivega barvnega preliva */
+.is-masonry .seri-in-icon.has-thumb,
+.is-grid .seri-in-icon.has-thumb {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .04) 45%, rgba(255, 255, 255, .08)),
+    color-mix(in srgb, var(--doc-a) 10%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .28),
+    inset 0 -1px 0 rgba(255, 255, 255, .05),
+    0 10px 30px -14px rgba(0, 0, 0, .55);
+}
+.is-masonry .seri-in-icon.has-thumb { padding: 25px 1px 1px; }
+.is-masonry .seri-in-icon.has-thumb + .seri-in-body { inset: 26px 2px 2px; }
+.is-masonry .seri-in-icon.has-thumb + .seri-in-body .seri-in-name {
+  color: var(--text);
+  font-weight: 600;
+  text-shadow: none;
+}
+.is-masonry .seri-in-icon.has-thumb::before { top: 25px; right: 1px; }
+.is-masonry .seri-in-icon.is-preview:hover,
+.is-masonry .seri-in-icon.is-preview:focus-visible,
+.is-grid .seri-in-icon.is-preview:hover,
+.is-grid .seri-in-icon.is-preview:focus-visible {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .34),
+    0 14px 34px -14px rgba(0, 0, 0, .6);
+}
+.is-grid .seri-in-icon.has-thumb img,
+.is-grid .seri-in-icon.has-thumb video,
+.is-grid .seri-in-icon.has-thumb canvas { inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); border-radius: 11px; }
+.is-grid .seri-in-icon.has-thumb::before { top: 2px; right: 2px; }
+/* svetla tema: steklo temnejše, da je viden rob */
+[data-theme="light"] .is-masonry .seri-in-icon.has-thumb,
+[data-theme="light"] .is-grid .seri-in-icon.has-thumb {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, .75), rgba(255, 255, 255, .45)),
+    color-mix(in srgb, var(--doc-a) 8%, transparent);
+  border-color: rgba(15, 23, 42, .1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 10px 26px -14px rgba(15, 23, 42, .35);
+}
+/* slika v galeriji: zgornja zaobljenost enaka spodnji */
+.is-masonry .seri-in-icon.has-thumb img,
+.is-masonry .seri-in-icon.has-thumb video,
+.is-masonry .seri-in-icon.has-thumb canvas { border-radius: 14.5px; }
+.is-masonry .seri-in-icon.has-thumb + .seri-in-body { border-radius: 14.5px; }
+.is-masonry .seri-in-icon.has-thumb::before { border-radius: 0 14.5px 0 11px; }
+
+/* spust datoteke v okvir Šerija na plošči: naloži jo sebi */
+.seri-inbox.is-drop { position: relative; }
+.seri-inbox.is-drop::after {
+  content: "Spusti datoteko sem";
+  position: absolute;
+  inset: 6px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #ec4899;
+  border-radius: calc(var(--radius-sm, 16px) - 4px);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+/* galerija po vrsticah: JS razdeli kartice v stolpce (seri-in-col) */
+.seri-in-list.is-masonry { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; columns: auto; }
+.seri-in-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+/* telefon: Šeri okvir kot na računalniku; v glavi gumb za pošiljanje samo z ikono */
+@media (max-width: 560px) {
+  .seri-inbox.is-box { padding: 12px 12px 10px; }
+  .seri-box-send span { display: none; }
+  .seri-box-send { padding: 8px; }
+}
