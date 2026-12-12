@@ -2,7 +2,8 @@
 (function () {
   "use strict";
 
-  var MAX_BYTES = 50 * 1024 * 1024; // = file_size_limit bucketa seri
+  var MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB (Edge Function r2 + check v 011_r2_files.sql)
+  var MAX_LABEL = "2 GB";
   var BUCKET = "seri";
 
   // Barva ikone po vrsti datoteke: [začetna, končna] barva preliva.
@@ -61,13 +62,15 @@
   // Leno čiščenje (hramba 24 ur): potekli prenosi, kjer sem pošiljatelj ali
   // prejemnik (najprej datoteke, ker prejemnikovo pravico do brisanja datoteke
   // daje obstoječa vrstica), nato osirotele datoteke v moji mapi, starejše od 24 h.
+  // Datoteke v R2 (r2 = true) pobriše R2 samo (lifecycle), tu samo stare iz Storage.
   function cleanup(sb, uid) {
     var nowIso = new Date().toISOString();
-    return sb.from("seri_transfers").select("id, path").lt("expires_at", nowIso)
+    return sb.from("seri_transfers").select("id, path, r2").lt("expires_at", nowIso)
       .then(function (res) {
         var old = (res && res.data) || [];
         if (!old.length) return;
-        return sb.storage.from(BUCKET).remove(old.map(function (o) { return o.path; }))
+        var legacy = old.filter(function (o) { return !o.r2; }).map(function (o) { return o.path; });
+        return (legacy.length ? sb.storage.from(BUCKET).remove(legacy) : Promise.resolve())
           .then(function () {
             return sb.from("seri_transfers").delete().in("id", old.map(function (o) { return o.id; }));
           });
@@ -225,47 +228,160 @@
     return { cancel: function () { if (!finished) stop(); } };
   }
 
+  /* ---------- Datoteke v Cloudflare R2 (Edge Function `R2`) ----------
+     Nove datoteke so v R2 (vrstica ima r2 = true), stare še v Supabase Storage. */
+  function r2(sb, payload) {
+    // ime funkcije v Supabase je "R2" (z veliko črko)
+    return sb.functions.invoke("R2", { body: payload }).then(function (res) {
+      if (res.error) {
+        var ctx = res.error.context;
+        if (ctx && typeof ctx.json === "function") {
+          return ctx.json().then(function (j) { throw new Error((j && j.error) || "Strežnik ni dosegljiv."); },
+            function () { throw new Error("Strežnik ni dosegljiv."); });
+        }
+        throw new Error("Strežnik ni dosegljiv.");
+      }
+      return res.data || {};
+    });
+  }
+
+  // Podpisani URL-ji za seznam datotek [{ path, r2, name }] → Promise<[url|null]>.
+  // download: true → brskalnik datoteko prenese z izvirnim imenom (name).
+  function fileUrls(sb, bucket, list, expires, download) {
+    var out = list.map(function () { return null; });
+    var fresh = [], legacy = [];
+    list.forEach(function (f, i) { (f.r2 ? fresh : legacy).push(i); });
+    var jobs = [];
+    if (fresh.length) {
+      jobs.push(r2(sb, {
+        action: "get", area: bucket, expires: expires,
+        items: fresh.map(function (i) { return { path: list[i].path, name: download ? list[i].name : null }; })
+      }).then(function (d) {
+        (d.urls || []).forEach(function (u, k) { out[fresh[k]] = u || null; });
+      }));
+    }
+    if (legacy.length) {
+      var st = sb.storage.from(bucket);
+      if (download) {
+        legacy.forEach(function (i) {
+          jobs.push(st.createSignedUrl(list[i].path, expires, { download: list[i].name }).then(function (res) {
+            if (res.data) out[i] = res.data.signedUrl;
+          }));
+        });
+      } else {
+        jobs.push(st.createSignedUrls(legacy.map(function (i) { return list[i].path; }), expires).then(function (res) {
+          (res.data || []).forEach(function (r, k) { out[legacy[k]] = (r && r.signedUrl) || null; });
+        }));
+      }
+    }
+    return Promise.all(jobs.map(function (j) { return j.catch(function () {}); })).then(function () { return out; });
+  }
+
+  function fileUrl(sb, bucket, f, expires, download) {
+    return fileUrls(sb, bucket, [f], expires, download).then(function (a) { return a[0]; });
+  }
+
+  // Brisanje [{ path, r2 }] (R2 prek funkcije, stare iz Supabase Storage).
+  function removeFiles(sb, bucket, list) {
+    var fresh = list.filter(function (f) { return f.r2; }).map(function (f) { return f.path; });
+    var legacy = list.filter(function (f) { return !f.r2; }).map(function (f) { return f.path; });
+    var jobs = [];
+    if (fresh.length) jobs.push(r2(sb, { action: "remove", area: bucket, paths: fresh }));
+    if (legacy.length) jobs.push(sb.storage.from(bucket).remove(legacy));
+    return Promise.all(jobs);
+  }
+
+  // Kopija na strežniku (samo R2, samo znotraj svoje mape).
+  function copyFile(sb, bucket, from, to) {
+    return r2(sb, { action: "copy", area: bucket, from: from, to: to });
+  }
+
+  /* ---------- Med nalaganjem: zaslon ostane prižgan + opozorilo ----------
+     Telefon sicer ob zaklepu zamrzne stran in nalaganje se prekine. */
+  var busyCount = 0, wakeLock = null, wakePending = false, warnEl = null, warnTimer = null;
+
+  function lockScreen() {
+    if (wakeLock || wakePending || !busyCount || document.hidden) return;
+    if (!navigator.wakeLock || !navigator.wakeLock.request) return;
+    wakePending = true;
+    navigator.wakeLock.request("screen").then(function (l) {
+      wakePending = false;
+      if (!busyCount) { l.release().catch(function () {}); return; }
+      wakeLock = l;
+      l.addEventListener("release", function () { if (wakeLock === l) wakeLock = null; });
+    }, function () { wakePending = false; });
+  }
+
+  function showWarn() {
+    if (!warnEl) {
+      warnEl = document.createElement("div");
+      warnEl.className = "upload-warn";
+      warnEl.setAttribute("role", "status");
+      warnEl.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg>' +
+        "<span>Nalagam … ne zapiraj aplikacije in ne zaklepaj telefona.</span>";
+    }
+    if (!warnEl.parentNode) document.body.appendChild(warnEl);
+    requestAnimationFrame(function () { if (busyCount && warnEl) warnEl.classList.add("is-visible"); });
+  }
+
+  function hideWarn() {
+    if (!warnEl) return;
+    warnEl.classList.remove("is-visible");
+    var el = warnEl;
+    setTimeout(function () { if (!busyCount && el.parentNode) el.parentNode.removeChild(el); }, 250);
+  }
+
+  function busy(on) {
+    busyCount = Math.max(0, busyCount + (on ? 1 : -1));
+    if (busyCount) {
+      lockScreen();
+      // opozorilo šele, če nalaganje traja (majhne datoteke so takoj gotove)
+      if (!warnTimer) warnTimer = setTimeout(function () { warnTimer = null; if (busyCount) showWarn(); }, 1500);
+    } else {
+      if (warnTimer) { clearTimeout(warnTimer); warnTimer = null; }
+      if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; }
+      hideWarn();
+    }
+  }
+
+  // wake lock se ob skritju strani sprosti → ob vrnitvi ga znova zahtevaj
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) lockScreen(); });
+  // brskalnik vpraša, ali res zapustiš stran
+  window.addEventListener("beforeunload", function (e) {
+    if (busyCount) { e.preventDefault(); e.returnValue = ""; }
+  });
+
   /* ---------- Nalaganje z napredkom (XHR; izvirna datoteka, brez stiskanja) ----------
-     Vrne { promise, abort }. promise se zavrne z Error("abort") ob preklicu. */
+     Neposredno v R2 prek podpisanega URL-ja. Vrne { promise, abort }.
+     promise se zavrne z Error("abort") ob preklicu. */
   function upload(sb, bucket, path, file, onProgress) {
     var xhr = null, aborted = false;
-    var promise = sb.auth.getSession().then(function (res) {
-      var s = res && res.data && res.data.session;
-      if (!s) throw new Error("Nisi prijavljen.");
+    busy(true);
+    var promise = r2(sb, { action: "upload", area: bucket, path: path, size: file.size }).then(function (d) {
       if (aborted) throw new Error("abort");
+      if (!d.url) throw new Error("Nalaganje ni uspelo.");
       return new Promise(function (resolve, reject) {
         xhr = new XMLHttpRequest();
-        xhr.open("POST", window.SUPABASE_URL + "/storage/v1/object/" + bucket + "/" + path);
-        xhr.setRequestHeader("Authorization", "Bearer " + s.access_token);
-        xhr.setRequestHeader("apikey", window.SUPABASE_ANON_KEY);
-        xhr.setRequestHeader("x-upsert", "false");
+        xhr.open("PUT", d.url);
         xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
         xhr.upload.onprogress = function (e) {
           if (e.lengthComputable && onProgress) onProgress(Math.min(99, (e.loaded / e.total) * 100));
         };
         xhr.onload = function () {
           if (xhr.status >= 200 && xhr.status < 300) { if (onProgress) onProgress(100); resolve(); }
-          else reject(new Error(uploadError(xhr)));
+          else reject(new Error("Nalaganje ni uspelo (" + xhr.status + ")."));
         };
         xhr.onerror = function () { reject(new Error("Nalaganje ni uspelo. Preveri povezavo.")); };
         xhr.onabort = function () { reject(new Error("abort")); };
         xhr.send(file);
       });
     });
+    promise.then(function () { busy(false); }, function () { busy(false); });
     return {
       promise: promise,
       abort: function () { aborted = true; if (xhr) { try { xhr.abort(); } catch (e) {} } }
     };
-  }
-
-  function uploadError(xhr) {
-    try {
-      var j = JSON.parse(xhr.responseText);
-      var msg = (j && (j.message || j.error)) || "";
-      if (/size|large/i.test(msg) || xhr.status === 413) return "Datoteka je prevelika (največ 50 MB).";
-      if (msg) return "Nalaganje ni uspelo: " + msg;
-    } catch (e) {}
-    return "Nalaganje ni uspelo (" + xhr.status + ").";
   }
 
   function uuid() {
@@ -357,12 +473,12 @@
     return close;
   }
 
-  // Prenos z izvirnim imenom prek podpisanega URL-ja.
-  function downloadSigned(sb, bucket, path, name) {
-    return sb.storage.from(bucket).createSignedUrl(path, 600, { download: name }).then(function (res) {
-      if (res.error || !res.data) throw new Error("Datoteke ni bilo mogoče prenesti.");
+  // Prenos z izvirnim imenom prek podpisanega URL-ja. f = { path, r2, name }
+  function downloadSigned(sb, bucket, f) {
+    return fileUrl(sb, bucket, f, 600, true).then(function (url) {
+      if (!url) throw new Error("Datoteke ni bilo mogoče prenesti.");
       var a = document.createElement("a");
-      a.href = res.data.signedUrl;
+      a.href = url;
       a.rel = "noopener";
       document.body.appendChild(a);
       a.click();
@@ -376,10 +492,15 @@
     isImage: isImage,
     lightbox: lightbox,
     downloadSigned: downloadSigned,
+    fileUrls: fileUrls,
+    fileUrl: fileUrl,
+    removeFiles: removeFiles,
+    copyFile: copyFile,
     makeIcon: makeIcon,
     transfer: transfer,
     TRANSFER_MS: DURATION,
     MAX_BYTES: MAX_BYTES,
+    MAX_LABEL: MAX_LABEL,
     BUCKET: BUCKET,
     ext: ext,
     kindColors: kindColors,

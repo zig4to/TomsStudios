@@ -245,8 +245,8 @@
     var ok = files.filter(function (f) { return f.size <= S.MAX_BYTES; });
     if (big.length) {
       toast(big.length === 1
-        ? big[0].name + " je prevelika (" + S.formatSize(big[0].size) + "). Največ 50 MB."
-        : big.length + " datotek je prevelikih (največ 50 MB na datoteko).");
+        ? big[0].name + " je prevelika (" + S.formatSize(big[0].size) + "). Največ " + S.MAX_LABEL + "."
+        : big.length + " datotek je prevelikih (največ " + S.MAX_LABEL + " na datoteko).");
     }
     if (!ok.length) return;
     var room = MAX_FILES - (cur ? cur.items.length : 0);
@@ -366,7 +366,7 @@
 
   function dropItem(it) {
     if (it.up && !it.done) it.up.abort();
-    else if (it.done) sb.storage.from(S.BUCKET).remove([it.path]).catch(function () {});
+    else if (it.done) S.removeFiles(sb, S.BUCKET, [{ path: it.path, r2: true }]).catch(function () {});
   }
 
   /* ---------- Nalaganje (XHR zaradi napredka; izvirna datoteka, brez stiskanja) ---------- */
@@ -442,8 +442,8 @@
             var p = session.user.id + "/" + S.uuid();
             it.paths.push(p);
             copies.push(p);
-            jobs.push(sb.storage.from(S.BUCKET).copy(it.path, p).then(function (r) {
-              if (r.error) throw new Error("Kopiranje za prejemnika ni uspelo.");
+            jobs.push(S.copyFile(sb, S.BUCKET, it.path, p).catch(function () {
+              throw new Error("Kopiranje za prejemnika ni uspelo.");
             }));
           });
         });
@@ -458,7 +458,8 @@
               path: it.paths[i],
               name: it.file.name || "datoteka",
               size: it.file.size,
-              mime: it.file.type || null
+              mime: it.file.type || null,
+              r2: true
             });
           });
         });
@@ -471,7 +472,7 @@
       })
       .catch(function (err) {
         // pobriši morebitne že narejene kopije (vrstice niso bile vstavljene)
-        if (copies.length) sb.storage.from(S.BUCKET).remove(copies).catch(function () {});
+        if (copies.length) S.removeFiles(sb, S.BUCKET, copies.map(function (p) { return { path: p, r2: true }; })).catch(function () {});
         if (cur !== c) return;
         c.sending = false;
         sendBtn.disabled = false;
@@ -700,8 +701,8 @@
   // Ne zapuščaj naložene, a neposlane datoteke.
   window.addEventListener("pagehide", function () {
     if (cur && !cur.sending) {
-      var done = cur.items.filter(function (it) { return it.done; }).map(function (it) { return it.path; });
-      if (done.length) sb.storage.from(S.BUCKET).remove(done).catch(function () {});
+      var done = cur.items.filter(function (it) { return it.done; }).map(function (it) { return { path: it.path, r2: true }; });
+      if (done.length) S.removeFiles(sb, S.BUCKET, done).catch(function () {});
     }
   });
 })();

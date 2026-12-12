@@ -16,7 +16,7 @@
   var SHOW_FULL = 50;    // razširjeno čez cel zaslon
   var expanded = false;
   var COLLAPSE_KEY = "chat-mini-collapsed";
-  var MSG_COLS = "id, sender_id, body, file_path, file_name, file_mime, game_id, created_at";
+  var MSG_COLS = "id, sender_id, body, file_path, file_name, file_mime, r2, game_id, created_at";
 
   var uid = null;
   var names = {};
@@ -67,7 +67,7 @@
         mime: m.file_mime,
         onDownload: function (b) {
           b.disabled = true;
-          S.downloadSigned(sb(), "chat", m.file_path, m.file_name)
+          S.downloadSigned(sb(), "chat", { path: m.file_path, r2: m.r2, name: m.file_name })
             .catch(function (err) { toast(err.message); })
             .then(function () { b.disabled = false; });
         }
@@ -90,11 +90,11 @@
     });
     if (!need.length) return;
     signing = true;
-    sb().storage.from("chat").createSignedUrls(need.map(function (m) { return m.file_path; }), 3600)
-      .then(function (res) {
+    S.fileUrls(sb(), "chat", need.map(function (m) { return { path: m.file_path, r2: m.r2 }; }), 3600, false)
+      .then(function (list) {
         signing = false;
-        (res.data || []).forEach(function (r, i) {
-          if (r && r.signedUrl) urls[need[i].file_path] = r.signedUrl;
+        list.forEach(function (u, i) {
+          if (u) urls[need[i].file_path] = u;
           else need[i]._noUrl = true;
         });
         render();
@@ -449,7 +449,7 @@
   // priponka: naloži v bucket `chat` (kot chat.js), nato vrstica v chat_messages
   function sendFile(file) {
     if (file.size > S.MAX_BYTES) {
-      toast("Datoteka je prevelika (" + S.formatSize(file.size) + "). Največ 50 MB.");
+      toast("Datoteka je prevelika (" + S.formatSize(file.size) + "). Največ " + S.MAX_LABEL + ".");
       return;
     }
     var caption = els && els.inp.value.trim();
@@ -462,6 +462,7 @@
       file_name: file.name || "datoteka",
       file_size: file.size,
       file_mime: file.type || null,
+      r2: true,
       created_at: new Date().toISOString(),
       _pending: true,
       _pct: 0
@@ -484,7 +485,8 @@
           file_path: m.file_path,
           file_name: m.file_name,
           file_size: m.file_size,
-          file_mime: m.file_mime
+          file_mime: m.file_mime,
+          r2: true
         });
       })
       .then(function (res) {

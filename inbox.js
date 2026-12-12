@@ -196,12 +196,12 @@
 
   function download(t, btn) {
     btn.disabled = true;
-    sb().storage.from(S.BUCKET).createSignedUrl(t.path, 600, { download: t.name })
-      .then(function (res) {
+    S.fileUrl(sb(), S.BUCKET, t, 600, true)
+      .then(function (url) {
         btn.disabled = false;
-        if (res.error || !res.data) { alertFail(); return; }
+        if (!url) { alertFail(); return; }
         var a = document.createElement("a");
-        a.href = res.data.signedUrl;
+        a.href = url;
         a.rel = "noopener";
         document.body.appendChild(a);
         a.click();
@@ -253,10 +253,10 @@
       }
       var t = list[i++];
       btn.lastChild.textContent = "Prenašam " + i + "/" + list.length + " …";
-      sb().storage.from(S.BUCKET).createSignedUrl(t.path, 600, { download: t.name }).then(function (res) {
-        if (res.error || !res.data) { failed++; setTimeout(next, 50); return; }
+      S.fileUrl(sb(), S.BUCKET, t, 600, true).then(function (url) {
+        if (!url) { failed++; setTimeout(next, 50); return; }
         var a = document.createElement("a");
-        a.href = res.data.signedUrl;
+        a.href = url;
         a.rel = "noopener";
         document.body.appendChild(a);
         a.click();
@@ -276,11 +276,11 @@
   function preview(t, btn) {
     btn.disabled = true;
     // brez {download}: brskalnik sliko prikaže; predogled ne šteje kot prenos
-    sb().storage.from(S.BUCKET).createSignedUrl(t.path, 600).then(function (res) {
+    S.fileUrl(sb(), S.BUCKET, t, 600, false).then(function (url) {
       btn.disabled = false;
-      if (res.error || !res.data) { alertFail(); return; }
+      if (!url) { alertFail(); return; }
       S.lightbox({
-        url: res.data.signedUrl,
+        url: url,
         name: t.name,
         mime: t.mime,
         onDownload: function (b) { download(t, b); }
@@ -307,7 +307,7 @@
       render();
     }, 260);
     // najprej datoteka (pravico daje vrstica), nato vrstica
-    sb().storage.from(S.BUCKET).remove([t.path])
+    S.removeFiles(sb(), S.BUCKET, [t])
       .then(function () { return sb().from("seri_transfers").delete().eq("id", t.id); })
       .catch(function () {});
   }
@@ -355,7 +355,7 @@
 
   function load() {
     return sb().from("seri_transfers")
-      .select("id, sender_id, recipient_id, path, name, size, mime, created_at, downloaded_at, expires_at")
+      .select("id, sender_id, recipient_id, path, name, size, mime, r2, created_at, downloaded_at, expires_at")
       .eq("recipient_id", uid)
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false })

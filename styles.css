@@ -1025,6 +1025,32 @@ body.is-reordering .card.is-dragging .card-grip { cursor: grabbing; }
   transform: translate(-50%, 0);
 }
 
+/* Opozorilo med nalaganjem datotek (SERI.upload v seri-common.js) */
+.upload-warn {
+  position: fixed;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  z-index: 1150;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lift);
+  color: var(--text);
+  font-size: .82rem;
+  font-weight: 600;
+  opacity: 0;
+  transform: translate(-50%, -12px);
+  transition: opacity .2s ease, transform .2s ease;
+  pointer-events: none;
+}
+.upload-warn svg { width: 16px; height: 16px; flex: none; color: #22d3ee; }
+.upload-warn.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
 /* ---------- Novo: izpostavljene aplikacije ---------- */
 .featured { margin-bottom: clamp(22px, 3vw, 34px); }
 .featured-head {

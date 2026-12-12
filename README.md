@@ -67,15 +67,32 @@ vzorec `user_id` + RLS za lastne tabele vsake aplikacije.
 Gumb **Šeri** (letalce v glavi, ob avatarju) odpre `seri.html`: zgoraj izbereš
 prejemnika (prvi je „Jaz“ za prenos na svojo drugo napravo), tapneš velik „+“
 in izbereš datoteko. Nalaganje se začne takoj, v izvirni kvaliteti in formatu
-(vsi formati, **do 50 MB**). Kartico datoteke povlečeš gor (ali „Pošlji“) →
+(vsi formati, **do 2 GB**). Kartico datoteke povlečeš gor (ali „Pošlji“) →
 prejemnik jo v živo vidi na vrhu plošče pod glavo (`inbox.js`, Supabase
 Realtime) in jo prenese z izvirnim imenom.
 
 - Baza: `supabase/007_seri.sql` — RPC `seri_users()`, tabela `seri_transfers`,
   zasebni bucket `seri` (ključi `<sender_id>/<uuid>`, izvirno ime je v tabeli).
-- Hramba **24 ur**: po poteku datoteke ni več mogoče prenesti (RLS na
-  `storage.objects`); potekle prenose in osirotele datoteke leno pobriše
-  odjemalec ob odprtju plošče/Šerija (`seri-common.js` → `cleanup`).
+- Hramba **24 ur**: po poteku datoteke ni več mogoče prenesti (preveri Edge
+  Function `r2`); potekle vrstice leno pobriše odjemalec (`seri-common.js` →
+  `cleanup`), datoteke pa R2 samo (lifecycle `seri/` po 2 dneh).
+
+## Datoteke v Cloudflare R2 (Šeri in klepet)
+
+Datoteke (do **2 GB**) so v Cloudflare R2, ne v Supabase Storage (ta ima na
+brezplačnem paketu mejo 50 MB). Brskalnik nalaga in prenaša **neposredno v/iz
+R2** prek podpisanih URL-jev; izda jih Supabase Edge Function `R2`
+(koda v `supabase/functions/r2`), ki preveri pravice (z uporabnikovo prijavo, zato veljajo
+RLS politike na `seri_transfers` / `chat_messages`).
+
+- Ključ v R2: `<seri|chat>/<sender_id>/<uuid>`; bucket `hub-datoteke` s CORS
+  (GET, PUT) in lifecycle pravili `seri/` → 2 dni, `chat/` → 31 dni.
+- Skrivnosti funkcije: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+  `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
+- `supabase/011_r2_files.sql`: stolpec `r2` (nove datoteke) in meja 2 GB. Stare
+  vrstice (`r2 = false`) se še berejo iz Supabase Storage, dokler ne potečejo.
+- Med nalaganjem zaslon ostane prižgan (Wake Lock), zgoraj je opozorilo, naj
+  aplikacije ne zapiraš; zapiranje strani brskalnik še enkrat potrdi.
 
 ## Klepet — skupna soba
 
@@ -83,7 +100,7 @@ Mini klepet na vrhu plošče (zadnja sporočila, hiter odgovor, razširitev čez
 `chat.html`: ena skupna soba za vse uporabnike huba, v živo (Supabase Realtime).
 
 - Sporočila ostanejo za vedno; priponke (datoteke, slike iz galerije, prilepljene
-  slike, do 50 MB) so dostopne **30 dni**, nato jih pošiljatelj leno pobriše.
+  slike, do 2 GB) so dostopne **30 dni**, nato jih R2 pobriše samo (lifecycle `chat/` po 31 dneh).
 - Odzivi z emoji (dolg pritisk na telefonu, gumb/desni klik na računalniku),
   „… tipka“ (broadcast), kdo je na spletu (presence), brisanje svojih sporočil.
 - Baza: `supabase/008_chat.sql` — `chat_messages`, `chat_reactions`,

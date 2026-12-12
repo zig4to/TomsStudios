@@ -41,7 +41,7 @@
   var FILE_DAYS = 30;
   var GROUP_MS = 5 * 60 * 1000;
   var EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
-  var MSG_COLS = "id, sender_id, body, file_path, file_name, file_size, file_mime, game_id, created_at";
+  var MSG_COLS = "id, sender_id, body, file_path, file_name, file_size, file_mime, r2, game_id, created_at";
 
   var sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
   var uid = null;
@@ -341,7 +341,7 @@
 
   function download(m, btn) {
     btn.disabled = true;
-    S.downloadSigned(sb, BUCKET, m.file_path, m.file_name)
+    S.downloadSigned(sb, BUCKET, { path: m.file_path, r2: m.r2, name: m.file_name })
       .catch(function (e) { toast(e.message); })
       .then(function () { btn.disabled = false; });
   }
@@ -356,13 +356,13 @@
     });
     if (!need.length) return;
     signing = true;
-    sb.storage.from(BUCKET).createSignedUrls(need.map(function (m) { return m.file_path; }), 3600)
-      .then(function (res) {
+    S.fileUrls(sb, BUCKET, need.map(function (m) { return { path: m.file_path, r2: m.r2 }; }), 3600, false)
+      .then(function (list) {
         signing = false;
-        (res.data || []).forEach(function (r, i) {
+        list.forEach(function (u, i) {
           var m = need[i];
-          if (r && r.signedUrl) {
-            urls[m.file_path] = r.signedUrl;
+          if (u) {
+            urls[m.file_path] = u;
             var btn = listEl.querySelector('.chat-img[data-path="' + m.file_path + '"]');
             if (btn && !btn.querySelector("img")) {
               btn.classList.remove("is-loading");
@@ -552,7 +552,7 @@
 
   function removeMessage(m) {
     removeLocal(m.id);
-    var p = m.file_path ? sb.storage.from(BUCKET).remove([m.file_path]) : Promise.resolve();
+    var p = m.file_path ? S.removeFiles(sb, BUCKET, [{ path: m.file_path, r2: m.r2 }]).catch(function () {}) : Promise.resolve();
     p.then(function () { return sb.from("chat_messages").delete().eq("id", m.id); })
       .then(function (res) { if (res && res.error) toast("Brisanje ni uspelo."); });
   }
@@ -576,6 +576,7 @@
       row.file_name = m.file_name;
       row.file_size = m.file_size;
       row.file_mime = m.file_mime;
+      row.r2 = true;
     }
     return sb.from("chat_messages").insert(row).select("created_at").single().then(function (res) {
       if (res.error) throw res.error;
@@ -608,7 +609,7 @@
 
   function sendFile(file) {
     if (file.size > S.MAX_BYTES) {
-      toast("Datoteka je prevelika (" + S.formatSize(file.size) + "). Največ 50 MB.");
+      toast("Datoteka je prevelika (" + S.formatSize(file.size) + "). Največ " + S.MAX_LABEL + ".");
       return;
     }
     var caption = input.value.trim();
@@ -621,6 +622,7 @@
       file_name: file.name || "datoteka",
       file_size: file.size,
       file_mime: file.type || null,
+      r2: true,
       created_at: new Date().toISOString(),
       _pending: true,
       _pct: 0
@@ -878,7 +880,8 @@
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden && uid) markRead(); });
 
-  // svoje priponke, starejše od 30 dni, pobriši (prostor na brezplačnem paketu)
+  // stare priponke v Supabase Storage (pred R2), starejše od 30 dni, pobriši;
+  // priponke v R2 pobriše R2 samo (lifecycle chat/ po 31 dneh)
   function cleanup() {
     sb.storage.from(BUCKET).list(uid, { limit: 200, sortBy: { column: "created_at", order: "asc" } })
       .then(function (res) {
