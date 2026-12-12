@@ -21,8 +21,6 @@
 
   var DL_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
-  var EYE_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>';
   var X_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
@@ -133,7 +131,7 @@
 
   function applyThumb(icon, t) {
     var url = thumbs[t.path];
-    if (!url || !hasThumb(t) || icon.querySelector("img, video")) return;
+    if (!url || !hasThumb(t) || icon.querySelector("img, video, canvas")) return;
     var vid = S.isVideo(t.name, t.mime);
     var m = document.createElement(vid ? "video" : "img");
     function fail() { t._noThumb = true; icon.classList.remove("has-thumb"); if (m.parentNode) m.remove(); }
@@ -143,6 +141,7 @@
       m.setAttribute("playsinline", "");
       m.preload = "metadata";
       m.addEventListener("error", fail);
+      S.videoThumb(m);
       m.src = url + "#t=0.1"; // prvi okvir
     } else {
       m.alt = "";
@@ -183,9 +182,17 @@
     el.style.setProperty("--doc-a", c[0]);
     el.style.setProperty("--doc-b", c[1]);
 
-    var icon = document.createElement("span");
-    icon.className = "seri-in-icon";
+    // slika/video: klik na ikono (sličico) odpre predogled
+    var canPreview = isImage(t) || isVideo(t);
+    var icon = document.createElement(canPreview ? "button" : "span");
+    icon.className = "seri-in-icon" + (canPreview ? " is-preview" : "");
     icon.textContent = (S.ext(t.name) || "file").slice(0, 4).toUpperCase();
+    if (canPreview) {
+      icon.type = "button";
+      icon.setAttribute("aria-label", (isVideo(t) ? "Predvajaj video " : "Predogled slike ") + t.name);
+      icon.title = "Predogled";
+      icon.addEventListener("click", function () { preview(t, icon); });
+    }
     applyThumb(icon, t);
 
     var body = document.createElement("div");
@@ -227,16 +234,6 @@
 
     el.appendChild(icon);
     el.appendChild(body);
-    if (isImage(t) || isVideo(t)) {
-      var eye = document.createElement("button");
-      eye.type = "button";
-      eye.className = "seri-in-eye";
-      eye.setAttribute("aria-label", isVideo(t) ? "Predvajaj video" : "Predogled slike");
-      eye.title = "Predogled";
-      eye.innerHTML = EYE_ICON;
-      eye.addEventListener("click", function () { preview(t, eye); });
-      el.appendChild(eye);
-    }
     el.appendChild(dl);
     el.appendChild(rm);
     return el;

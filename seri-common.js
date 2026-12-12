@@ -516,7 +516,39 @@
     });
   }
 
+  // Sličica videa: brskalnik velik okvir (npr. 4K) pomanjša v ~50 px brez glajenja
+  // in sličica je zrnata/popačena. Okvir zato kakovostno pomanjšamo na platno
+  // (createImageBitmap, resizeQuality "high") in z njim zamenjamo <video>.
+  // Če to ne uspe, ostane <video> (deluje, le manj gladko).
+  function videoThumb(v) {
+    function draw() {
+      if (!v.parentNode || !v.videoWidth || !window.createImageBitmap) return;
+      var box = v.parentNode;
+      var dpr = Math.min(window.devicePixelRatio || 1, 3);
+      var h = Math.round(Math.max(box.clientHeight, 40) * dpr * 1.5);
+      var w = Math.round(v.videoWidth * h / v.videoHeight);
+      createImageBitmap(v, { resizeWidth: w, resizeHeight: h, resizeQuality: "high" }).then(function (bmp) {
+        if (!v.parentNode) return;
+        var c = document.createElement("canvas");
+        c.width = bmp.width;
+        c.height = bmp.height;
+        c.getContext("2d").drawImage(bmp, 0, 0);
+        if (bmp.close) bmp.close();
+        v.parentNode.replaceChild(c, v);
+        v.removeAttribute("src");
+        v.load();
+      }).catch(function () {});
+    }
+    v.addEventListener("loadeddata", function () {
+      if (v.currentTime < 0.05) {
+        v.addEventListener("seeked", draw, { once: true });
+        try { v.currentTime = 0.1; } catch (e) { draw(); }
+      } else draw();
+    }, { once: true });
+  }
+
   window.SERI = {
+    videoThumb: videoThumb,
     upload: upload,
     uuid: uuid,
     isImage: isImage,
