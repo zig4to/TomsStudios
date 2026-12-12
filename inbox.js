@@ -41,9 +41,41 @@
     return n + (t._arrive ? " ti pošilja" : " ti je poslal");
   }
 
+  // »nova« = še ne prenesena in prispela v zadnjih 5 minutah (po koncu prenosa obvestilo izgine)
+  var FRESH_MS = 5 * 60 * 1000;
+  function isFresh(t) {
+    if (t.downloaded_at) return false;
+    if (t._arrive) return true;
+    var at = t._landedAt || Date.parse(t.created_at);
+    return Date.now() - at < FRESH_MS;
+  }
+  // ob izteku 5 min posodobi le števec (brez ponovnega risanja kartic)
+  var freshTimer = null;
+  function scheduleFresh() {
+    clearTimeout(freshTimer);
+    var next = Infinity;
+    items.forEach(function (t) {
+      if (t.downloaded_at || t._arrive) return;
+      var left = (t._landedAt || Date.parse(t.created_at)) + FRESH_MS - Date.now();
+      if (left > 0 && left < next) next = left;
+    });
+    if (next === Infinity) return;
+    freshTimer = setTimeout(function () { updateFreshCount(); scheduleFresh(); }, next + 200);
+  }
+  function updateFreshCount() {
+    updateBadge();
+    var title = box.querySelector(".seri-box-head .chat-mini-title");
+    if (!title) return;
+    var n = items.filter(isFresh).length;
+    var cnt = title.querySelector(".chat-mini-count");
+    if (!n) { if (cnt) cnt.remove(); return; }
+    if (!cnt) { cnt = document.createElement("span"); cnt.className = "chat-mini-count"; title.appendChild(cnt); }
+    cnt.textContent = n + (n === 1 ? " nova" : " novih");
+  }
+
   function updateBadge() {
     if (!badge) return;
-    var n = items.filter(function (t) { return !t.downloaded_at; }).length;
+    var n = items.filter(isFresh).length;
     badge.textContent = n > 9 ? "9+" : String(n);
     badge.hidden = n === 0;
   }
@@ -53,8 +85,9 @@
   function wide() { return !!(wideMq && wideMq.matches); }
   if (wideMq && wideMq.addEventListener) wideMq.addEventListener("change", function () { render(); });
 
+  // ikona Šerija: list z vrsticami, spodnji desni vogal razpade v delce
   var SERI_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>';
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 13V7.5A5.5 5.5 0 0 0 13.5 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h6"/><path d="M8.5 8h4M8.5 11.5h6M8.5 15h3"/><path d="M19.6 16.2h.01M22.6 17.8h.01M17.4 19.4h.01M20.8 20.6h.01M15.8 22.6h.01M18.8 22.9h.01M22.9 22.9h.01"/></svg>';
 
   // okvir je zložljiv; privzeto zaprt (zapomni si izbiro)
   var COLLAPSE_KEY = "seri-box-collapsed";
@@ -71,7 +104,7 @@
     title.className = "chat-mini-title";
     title.href = "seri.html";
     title.innerHTML = '<span class="chat-mini-mark seri-box-mark">' + SERI_ICON + "</span><strong>Šeri</strong>";
-    var fresh = items.filter(function (t) { return !t.downloaded_at; }).length;
+    var fresh = items.filter(isFresh).length;
     if (fresh) {
       var cnt = document.createElement("span");
       cnt.className = "chat-mini-count";
@@ -143,6 +176,7 @@
     }
     if (items.length) box.appendChild(list);
     updateBadge();
+    scheduleFresh();
     signThumbs();
   }
 
@@ -386,7 +420,7 @@
   function allBar(list, canAll) {
     var bar = document.createElement("div");
     bar.className = "seri-in-all";
-    var fresh = list.filter(function (t) { return !t.downloaded_at; }).length;
+    var fresh = list.filter(isFresh).length;
     var total = list.reduce(function (a, t) { return a + (Number(t.size) || 0); }, 0);
     var txt = document.createElement("span");
     txt.className = "seri-in-all-txt";
@@ -554,6 +588,7 @@
         if (!t._arrive) return;
         t._arrive = false;
         t._landed = true;
+        t._landedAt = Date.now();
         render();
       }
     });
@@ -630,6 +665,7 @@
       }
       var row = res.data;
       row._landed = true;
+      row._landedAt = Date.now();
       // realtime je morda vrstico že dodal → zamenjaj začasno kartico ali jo odstrani
       var dup = items.some(function (x) { return x.id === row.id; });
       items = dup ? items.filter(function (x) { return x !== t; }) : items.map(function (x) { return x === t ? row : x; });

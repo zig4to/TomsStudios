@@ -2209,10 +2209,12 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
 }
-.seri-inbox.is-box .chat-mini-title { font-size: 1.05rem; }
-.seri-inbox.is-box .chat-mini-mark { width: 32px; height: 32px; border-radius: 11px; }
-.seri-inbox.is-box .chat-mini-mark svg { width: 17px; height: 17px; }
-.seri-box-mark { background: linear-gradient(140deg, #a855f7, #ec4899 55%, #22d3ee); }
+/* glava Šerija = glava Klepeta: isti preliv ikone, ista velikost ikone in napisa (telefon 26 px, računalnik 32 px) */
+@media (min-width: 1000px) {
+  .seri-inbox.is-box .chat-mini-title { font-size: 1.05rem; }
+  .seri-inbox.is-box .chat-mini-mark { width: 32px; height: 32px; border-radius: 11px; }
+  .seri-inbox.is-box .chat-mini-mark svg { width: 17px; height: 17px; }
+}
 .seri-box-send {
   display: inline-flex;
   align-items: center;
@@ -2642,9 +2644,20 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 /* galerija po vrsticah: JS razdeli kartice v stolpce (seri-in-col) */
 .seri-in-list.is-masonry { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; columns: auto; }
 .seri-in-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
-/* telefon: Šeri okvir kot na računalniku; v glavi gumb za pošiljanje samo z ikono */
+/* telefon: Šeri okvir kot na računalniku; gumb za pošiljanje z ikono in napisom (manjši) */
 @media (max-width: 560px) {
   .seri-inbox.is-box { padding: 12px 12px 10px; }
-  .seri-box-send span { display: none; }
-  .seri-box-send { padding: 8px; }
+  .seri-box-send { padding: 7px 12px; font-size: .8rem; white-space: nowrap; }
 }
+/* gumb »Pošlji datoteko« v glavi Šerija: isti slog kot »Prenesi vse« (obrobljen, roza ikona) */
+.seri-box-send {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: none;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.seri-box-send svg { color: #ec4899; }
+.seri-box-send:hover, .seri-box-send:focus-visible { border-color: #ec4899; outline: none; transform: none; }
+.seri-box-send:active { transform: scale(.96); }
