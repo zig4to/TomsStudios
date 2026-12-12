@@ -356,11 +356,12 @@
      Neposredno v R2 prek podpisanega URL-ja. Vrne { promise, abort }.
      promise se zavrne z Error("abort") ob preklicu. */
   function upload(sb, bucket, path, file, onProgress) {
-    var xhr = null, aborted = false;
+    var xhr = null, aborted = false, reserved = false;
     busy(true);
     var promise = r2(sb, { action: "upload", area: bucket, path: path, size: file.size }).then(function (d) {
-      if (aborted) throw new Error("abort");
       if (!d.url) throw new Error("Nalaganje ni uspelo.");
+      reserved = true; // funkcija je rezervirala prostor (omejitev skupnega prostora)
+      if (aborted) throw new Error("abort");
       return new Promise(function (resolve, reject) {
         xhr = new XMLHttpRequest();
         xhr.open("PUT", d.url);
@@ -377,7 +378,11 @@
         xhr.send(file);
       });
     });
-    promise.then(function () { busy(false); }, function () { busy(false); });
+    promise.then(function () { busy(false); }, function () {
+      busy(false);
+      // neuspelo/preklicano nalaganje: sprosti rezerviran prostor (in morebiten delni zapis)
+      if (reserved) r2(sb, { action: "remove", area: bucket, paths: [path] }).catch(function () {});
+    });
     return {
       promise: promise,
       abort: function () { aborted = true; if (xhr) { try { xhr.abort(); } catch (e) {} } }

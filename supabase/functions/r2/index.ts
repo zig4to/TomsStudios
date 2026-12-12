@@ -4,6 +4,10 @@
 //
 // Skrivnosti (Supabase → Edge Functions → Secrets):
 //   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+// (SUPABASE_URL in SUPABASE_SERVICE_ROLE_KEY nastavi Supabase sam.)
+//
+// Skupni prostor je omejen na QUOTA_BYTES: vsaka datoteka je zapisana v r2_objects
+// (012_r2_quota.sql); nalaganje, ki bi mejo preseglo, je zavrnjeno.
 //
 // Ključ v R2: <area>/<path>, area = "seri" | "chat", path = <user_id>/<uuid>.
 // Poizvedbe v bazo tečejo z uporabnikovo prijavo, zato veljajo politike RLS na tabelah.
@@ -12,6 +16,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { AwsClient } from "npm:aws4fetch@1.0.20";
 
 const MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
+const QUOTA_BYTES = 10 * 1000 * 1000 * 1000; // 10 GB (brezplačni obseg R2)
+// koliko dni datoteka šteje v porabo: lifecycle v R2 + 1 dan rezerve
+const KEEP_DAYS: Record<string, number> = { seri: 3, chat: 32 };
 const CHAT_DAYS = 30;
 const MAX_ITEMS = 200;
 const AREAS = ["seri", "chat"];
@@ -32,6 +39,30 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+
+const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+const gb = (b: number) => (b / 1e9).toLocaleString("sl-SI", { maximumFractionDigits: 1 }) + " GB";
+
+// Rezervira prostor; vrne null (v redu) ali sporočilo za uporabnika.
+async function reserve(key: string, uid: string, size: number, area: string): Promise<string | null> {
+  const { data, error } = await admin.rpc("r2_reserve", {
+    p_key: key, p_user: uid, p_size: size, p_days: KEEP_DAYS[area], p_quota: QUOTA_BYTES,
+  });
+  if (error) { console.error(error); return "Preverjanje prostora ni uspelo."; }
+  if (data?.ok) return null;
+  const free = Math.max(0, QUOTA_BYTES - Number(data?.used || 0));
+  return `Prostor za datoteke je poln (prosto še ${gb(free)} od ${gb(QUOTA_BYTES)}). ` +
+    "Izbriši stare datoteke ali poskusi kasneje.";
+}
+
+async function release(keys: string[]) {
+  if (!keys.length) return;
+  const { error } = await admin.rpc("r2_release", { p_keys: keys });
+  if (error) console.error(error);
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -61,6 +92,13 @@ function disposition(name: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Napačna metoda." }, 405);
+
+  const missing = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "SUPABASE_SERVICE_ROLE_KEY"]
+    .filter((k) => !env(k));
+  if (missing.length) {
+    console.error("Manjkajo skrivnosti:", missing.join(", "));
+    return json({ error: "Strežnik ni pravilno nastavljen (manjka: " + missing.join(", ") + ")." }, 500);
+  }
 
   const auth = req.headers.get("Authorization") ?? "";
   const apikey = req.headers.get("apikey") || env("SUPABASE_ANON_KEY");
@@ -93,6 +131,8 @@ Deno.serve(async (req) => {
         if (!Number.isFinite(size) || size < 0) return json({ error: "Napačna velikost." }, 400);
         if (size > MAX_BYTES) return json({ error: "Datoteka je prevelika (največ 2 GB)." }, 413);
         if (await isBlocked()) return json({ error: "Dostop ni dovoljen." }, 403);
+        const full = await reserve(area + "/" + body.path, uid, size, area);
+        if (full) return json({ error: full }, 507);
         return json({ url: await presign("PUT", objUrl(area, body.path), 3 * 3600) });
       }
 
@@ -140,17 +180,25 @@ Deno.serve(async (req) => {
           (data ?? []).forEach((r: { path: string }) => allowed.add(r.path));
         }
         await Promise.all([...allowed].map((p) => aws.fetch(objUrl(area, p), { method: "DELETE" })));
+        await release([...allowed].map((p) => area + "/" + p));
         return json({ removed: allowed.size });
       }
 
       // Kopija na strežniku (Šeri: ena kopija na prejemnika), samo znotraj svoje mape.
       case "copy": {
         if (!own(body.from) || !own(body.to)) return json({ error: "Napačna pot." }, 403);
+        // kopija zasede enako prostora kot izvirnik
+        const head = await aws.fetch(objUrl(area, body.from), { method: "HEAD" });
+        if (!head.ok) return json({ error: "Kopiranje ni uspelo." }, 502);
+        const size = Number(head.headers.get("content-length") || 0);
+        const toKey = area + "/" + body.to;
+        const full = await reserve(toKey, uid, size, area);
+        if (full) return json({ error: full }, 507);
         const res = await aws.fetch(objUrl(area, body.to), {
           method: "PUT",
           headers: { "x-amz-copy-source": `/${BUCKET}/${area}/${body.from}` },
         });
-        if (!res.ok) return json({ error: "Kopiranje ni uspelo." }, 502);
+        if (!res.ok) { await release([toKey]); return json({ error: "Kopiranje ni uspelo." }, 502); }
         return json({ ok: true });
       }
     }

@@ -91,6 +91,10 @@ RLS politike na `seri_transfers` / `chat_messages`).
   `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
 - `supabase/011_r2_files.sql`: stolpec `r2` (nove datoteke) in meja 2 GB. Stare
   vrstice (`r2 = false`) se še berejo iz Supabase Storage, dokler ne potečejo.
+- Skupni prostor v R2 je omejen na **10 GB** (brezplačni obseg): funkcija vsako
+  datoteko zapiše v `r2_objects` (`supabase/012_r2_quota.sql`) in zavrne nalaganje
+  ali kopijo, ki bi mejo presegla. Datoteka šteje v porabo, dokler je R2 ne pobriše
+  (Šeri 3 dni, klepet 32 dni, z dnem rezerve) ali dokler je kdo ne izbriše.
 - Med nalaganjem zaslon ostane prižgan (Wake Lock), zgoraj je opozorilo, naj
   aplikacije ne zapiraš; zapiranje strani brskalnik še enkrat potrdi.
 
