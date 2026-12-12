@@ -2206,3 +2206,54 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 .seri-inbox.is-box .seri-box-toggle { transition: transform .25s ease; }
 .seri-inbox.is-box.is-collapsed .seri-box-toggle { transform: rotate(-90deg); }
 .seri-inbox.is-box .chat-mini-tools { gap: 6px; }
+
+/* Prenesi vse: izbira načina (ZIP / posebej / v mapo) */
+.seri-choice {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 8, 20, .6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: seri-choice-in .2s ease;
+}
+@keyframes seri-choice-in { from { opacity: 0; } }
+.seri-choice-box {
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 18px 14px;
+  border-radius: 22px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lift);
+}
+.seri-choice-box h2 { margin: 0; font-size: 1.1rem; text-align: center; }
+.seri-choice-box > p { margin: -4px 0 4px; font-size: .85rem; color: var(--text-soft); text-align: center; }
+.seri-choice-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 13px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.seri-choice-opt strong { font-size: .95rem; }
+.seri-choice-opt span { font-size: .8rem; color: var(--text-soft); }
+.seri-choice-opt:hover:not(:disabled), .seri-choice-opt:focus-visible { border-color: #ec4899; outline: none; }
+.seri-choice-opt:active:not(:disabled) { transform: scale(.98); }
+.seri-choice-opt.is-main { border-color: transparent; background: linear-gradient(100deg, #a855f7, #ec4899); color: #fff; }
+.seri-choice-opt.is-main span { color: rgba(255, 255, 255, .85); }
+.seri-choice-opt:disabled { opacity: .5; cursor: not-allowed; }
+.seri-choice-close { margin-top: 2px; padding: 6px; border: none; background: none; color: var(--text-soft); font: inherit; font-size: .85rem; cursor: pointer; }

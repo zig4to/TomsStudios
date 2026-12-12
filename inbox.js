@@ -261,6 +261,52 @@
 
   /* ---------- Prenesi vse ---------- */
   var dlAllBusy = false;
+  var dlAllLabel = "Prenašam …";
+
+  // izbira: ZIP / vsako posebej / v mapo (računalnik)
+  function chooseAll(list, btn) {
+    if (dlAllBusy) return;
+    S.downloadChoice({
+      count: list.length,
+      total: list.reduce(function (a, t) { return a + (Number(t.size) || 0); }, 0),
+      onEach: function () { downloadAll(list, btn); },
+      onZip: function () { bundle(list, btn, "zip"); },
+      onFolder: function () { bundle(list, btn, "folder"); }
+    });
+  }
+
+  // ZIP ali mapa: URL-ji brez prenosne glave, nato zapakiraj/shrani
+  function bundle(list, btn, mode) {
+    dlAllBusy = true;
+    // gumb se ob osvežitvi seznama nariše na novo → vedno poišči trenutnega
+    function label(t) { dlAllLabel = t; var b = document.querySelector(".seri-in-all-btn"); if (b) b.lastChild.textContent = t; }
+    btn.disabled = true;
+    label("Pripravljam …");
+    var verb = mode === "zip" ? "Pakiram " : "Shranjujem ";
+    function progress(i, n) { label(verb + i + "/" + n + " …"); }
+    S.fileUrls(sb(), S.BUCKET, list, 3600, false).then(function (urls) {
+      if (urls.some(function (u) { return !u; })) throw new Error("url");
+      var files = list.map(function (t, i) { return { name: t.name, url: urls[i] }; });
+      if (mode === "zip") {
+        return S.zipFiles(files, progress).then(function (blob) { S.saveBlob(blob, S.zipName()); return true; });
+      }
+      return S.saveToFolder(files, progress);
+    }).then(function (ok) {
+      dlAllBusy = false;
+      dlAllLabel = "Prenašam …";
+      if (ok) {
+        var now = new Date().toISOString();
+        var ids = list.filter(function (t) { return !t.downloaded_at; }).map(function (t) { t.downloaded_at = now; return t.id; });
+        if (ids.length) sb().from("seri_transfers").update({ downloaded_at: now }).in("id", ids).then(function () {});
+      }
+      render();
+    }, function () {
+      dlAllBusy = false;
+      dlAllLabel = "Prenašam …";
+      render();
+      alertFail();
+    });
+  }
 
   function allBar(list) {
     var bar = document.createElement("div");
@@ -274,8 +320,8 @@
     b.type = "button";
     b.className = "seri-in-dl seri-in-all-btn";
     b.disabled = dlAllBusy;
-    b.innerHTML = DL_ICON + "<span>" + (dlAllBusy ? "Prenašam …" : "Prenesi vse") + "</span>";
-    b.addEventListener("click", function () { downloadAll(list.slice(), b); });
+    b.innerHTML = DL_ICON + "<span>" + (dlAllBusy ? dlAllLabel : "Prenesi vse") + "</span>";
+    b.addEventListener("click", function () { chooseAll(list.slice(), b); });
     bar.appendChild(txt);
     bar.appendChild(b);
     return bar;

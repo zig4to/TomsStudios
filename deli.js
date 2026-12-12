@@ -98,6 +98,35 @@
     }, function (e) { dlAllBusy = false; fail("Povezava ni več veljavna", e.message); });
   }
 
+  function chooseAll(btn, total) {
+    if (dlAllBusy) return;
+    S.downloadChoice({
+      count: data.files.length,
+      total: total,
+      onEach: function () { downloadAll(btn); },
+      onZip: function () { bundle(btn, "zip"); },
+      onFolder: function () { bundle(btn, "folder"); }
+    });
+  }
+
+  function bundle(btn, mode) {
+    dlAllBusy = true;
+    btn.disabled = true;
+    btn.lastChild.textContent = "Pripravljam …";
+    var verb = mode === "zip" ? "Pakiram " : "Shranjujem ";
+    function progress(i, n) { btn.lastChild.textContent = verb + i + "/" + n + " …"; }
+    function end() { dlAllBusy = false; btn.disabled = false; btn.lastChild.textContent = "Prenesi vse"; }
+    fresh().then(function (d) {
+      var files = d.files.map(function (f) { return { name: f.name, url: f.url }; });
+      if (mode === "zip") return S.zipFiles(files, progress).then(function (blob) { S.saveBlob(blob, S.zipName()); });
+      return S.saveToFolder(files, progress);
+    }).then(end, function () {
+      end();
+      btn.lastChild.textContent = "Ni uspelo — poskusi znova";
+      setTimeout(function () { if (!dlAllBusy) btn.lastChild.textContent = "Prenesi vse"; }, 3000);
+    });
+  }
+
   function preview(i, btn) {
     btn.disabled = true;
     fresh().then(function (d) {
@@ -196,7 +225,7 @@
       b.type = "button";
       b.className = "seri-in-dl seri-in-all-btn";
       b.innerHTML = DL_ICON + "<span>Prenesi vse</span>";
-      b.addEventListener("click", function () { downloadAll(b); });
+      b.addEventListener("click", function () { chooseAll(b, total); });
       bar.appendChild(txt);
       bar.appendChild(b);
       listEl.appendChild(bar);

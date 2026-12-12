@@ -547,8 +547,223 @@
     }, { once: true });
   }
 
+  /* ---------- Prenesi vse: ZIP / v mapo / izbira ---------- */
+
+  var ZIP_MAX = 1e9; // nad 1 GB ZIP v brskalniku (telefon) ni zanesljiv
+
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes) {
+    var c = 0xffffffff;
+    for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  // unikatna imena: drugi »slika.jpg« postane »slika (2).jpg«
+  function uniqueNames(files) {
+    var seen = {};
+    return files.map(function (f) {
+      var name = String(f.name || "datoteka").replace(/[\\/:*?"<>|]+/g, "_");
+      var base = name, ext = "", dot = name.lastIndexOf(".");
+      if (dot > 0) { base = name.slice(0, dot); ext = name.slice(dot); }
+      var n = 1, out = name;
+      while (seen[out.toLowerCase()]) out = base + " (" + (++n) + ")" + ext;
+      seen[out.toLowerCase()] = true;
+      return out;
+    });
+  }
+
+  function folderName() {
+    var d = new Date();
+    function p(x) { return (x < 10 ? "0" : "") + x; }
+    return "Seri-" + d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+
+  function fetchBytes(url) {
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw new Error("Prenos ni uspel.");
+      return res.arrayBuffer();
+    });
+  }
+
+  // ZIP brez stiskanja (slike/videi so že stisnjeni); vse v podmapi Seri-LLLL-MM-DD/.
+  // files: [{ name, url }]; onProgress(i, n). Vrne Promise<Blob>.
+  function zipFiles(files, onProgress) {
+    var names = uniqueNames(files);
+    var dir = folderName() + "/";
+    var enc = new TextEncoder();
+    var parts = [], central = [], offset = 0, i = 0;
+    var d = new Date();
+    var dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    var dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+
+    function header(sig, size) {
+      var b = new DataView(new ArrayBuffer(size));
+      b.setUint32(0, sig, true);
+      return b;
+    }
+
+    function next() {
+      if (i >= files.length) return Promise.resolve(finish());
+      var idx = i++;
+      if (onProgress) onProgress(idx + 1, files.length);
+      return fetchBytes(files[idx].url).then(function (buf) {
+        var data = new Uint8Array(buf);
+        var nm = enc.encode(dir + names[idx]);
+        var crc = crc32(data);
+        var lh = header(0x04034b50, 30);
+        lh.setUint16(4, 20, true);        // potrebna različica
+        lh.setUint16(6, 0x0800, true);    // UTF-8 imena
+        lh.setUint16(8, 0, true);         // store
+        lh.setUint16(10, dosTime, true);
+        lh.setUint16(12, dosDate, true);
+        lh.setUint32(14, crc, true);
+        lh.setUint32(18, data.length, true);
+        lh.setUint32(22, data.length, true);
+        lh.setUint16(26, nm.length, true);
+        lh.setUint16(28, 0, true);
+        parts.push(lh.buffer, nm, data);
+        var ch = header(0x02014b50, 46);
+        ch.setUint16(4, 20, true);
+        ch.setUint16(6, 20, true);
+        ch.setUint16(8, 0x0800, true);
+        ch.setUint16(10, 0, true);
+        ch.setUint16(12, dosTime, true);
+        ch.setUint16(14, dosDate, true);
+        ch.setUint32(16, crc, true);
+        ch.setUint32(20, data.length, true);
+        ch.setUint32(24, data.length, true);
+        ch.setUint16(28, nm.length, true);
+        ch.setUint32(42, offset, true);
+        central.push(ch.buffer, nm);
+        offset += 30 + nm.length + data.length;
+        return next();
+      });
+    }
+
+    function finish() {
+      var cdSize = central.reduce(function (a, p) { return a + p.byteLength; }, 0);
+      var end = header(0x06054b50, 22);
+      end.setUint16(8, files.length, true);
+      end.setUint16(10, files.length, true);
+      end.setUint32(12, cdSize, true);
+      end.setUint32(16, offset, true);
+      return new Blob(parts.concat(central, [end.buffer]), { type: "application/zip" });
+    }
+
+    return next();
+  }
+
+  function saveBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  function zipName() { return folderName() + ".zip"; }
+
+  // Chrome/Edge na računalniku: uporabnik izbere mapo, datoteke se zapišejo pretočno.
+  // Vrne Promise<boolean> (false = izbira mape preklicana).
+  function saveToFolder(files, onProgress) {
+    return window.showDirectoryPicker({ mode: "readwrite", id: "seri" }).then(function (root) {
+      var names = uniqueNames(files);
+      return root.getDirectoryHandle(folderName(), { create: true }).then(function (dir) {
+        var i = 0;
+        function next() {
+          if (i >= files.length) return true;
+          var idx = i++;
+          if (onProgress) onProgress(idx + 1, files.length);
+          return fetch(files[idx].url).then(function (res) {
+            if (!res.ok || !res.body) throw new Error("Prenos ni uspel.");
+            return dir.getFileHandle(names[idx], { create: true }).then(function (fh) {
+              return fh.createWritable();
+            }).then(function (w) { return res.body.pipeTo(w); });
+          }).then(next);
+        }
+        return next();
+      });
+    }, function (e) {
+      if (e && e.name === "AbortError") return false;
+      throw e;
+    });
+  }
+
+  // Okno z izbiro načina; opts: { count, total, onZip, onEach, onFolder }
+  function downloadChoice(opts) {
+    var old = document.querySelector(".seri-choice");
+    if (old) old.remove();
+    var wrap = document.createElement("div");
+    wrap.className = "seri-choice";
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.setAttribute("aria-label", "Kako prenesem datoteke?");
+    var box = document.createElement("div");
+    box.className = "seri-choice-box";
+    var h = document.createElement("h2");
+    var m = opts.count % 100;
+    h.textContent = "Prenesi " + opts.count + " " + (m === 1 ? "datoteko" : m === 2 ? "datoteki" : (m === 3 || m === 4) ? "datoteke" : "datotek");
+    var sub = document.createElement("p");
+    sub.textContent = "Skupaj " + formatSize(opts.total);
+    box.appendChild(h);
+    box.appendChild(sub);
+
+    function shut() { document.removeEventListener("keydown", onKey); wrap.remove(); }
+    function onKey(e) { if (e.key === "Escape") shut(); }
+    function option(title, note, fn, disabled, main) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "seri-choice-opt" + (main ? " is-main" : "");
+      b.disabled = !!disabled;
+      var t = document.createElement("strong");
+      t.textContent = title;
+      var n = document.createElement("span");
+      n.textContent = note;
+      b.appendChild(t);
+      b.appendChild(n);
+      b.addEventListener("click", function () { shut(); fn(); });
+      box.appendChild(b);
+      return b;
+    }
+    var big = opts.total > ZIP_MAX;
+    var first = option("Kot ZIP (ena datoteka)",
+      big ? "Preveliko za ZIP (nad 1 GB) — izberi drugo možnost." : "Po razširitvi dobiš mapo z vsemi datotekami.",
+      opts.onZip, big, !big);
+    option("Vsako posebej", "Vsaka datoteka se prenese ločeno.", opts.onEach);
+    if (window.showDirectoryPicker && opts.onFolder) {
+      option("V mapo …", "Izberi mapo na računalniku — datoteke se shranijo vanjo.", opts.onFolder);
+    }
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "seri-choice-close";
+    close.textContent = "Prekliči";
+    close.addEventListener("click", shut);
+    box.appendChild(close);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) shut(); });
+    document.addEventListener("keydown", onKey);
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    (first.disabled ? box.querySelector(".seri-choice-opt:not(:disabled)") : first).focus();
+  }
+
   window.SERI = {
     videoThumb: videoThumb,
+    zipFiles: zipFiles,
+    zipName: zipName,
+    saveBlob: saveBlob,
+    saveToFolder: saveToFolder,
+    downloadChoice: downloadChoice,
     upload: upload,
     uuid: uuid,
     isImage: isImage,
