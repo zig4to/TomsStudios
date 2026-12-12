@@ -25,6 +25,18 @@
     stateEl.appendChild(document.createTextNode(text || ""));
   }
 
+  function toast(msg) {
+    var t = document.querySelector(".toast");
+    if (!t) {
+      t = document.createElement("div");
+      t.className = "toast";
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.classList.add("is-visible");
+    setTimeout(function () { t.classList.remove("is-visible"); }, 3500);
+  }
+
   function fetchShare() {
     return fetch(window.SUPABASE_URL + "/functions/v1/R2", {
       method: "POST",
@@ -88,10 +100,8 @@
         if (i >= d.files.length) {
           dlAllBusy = false;
           btn.disabled = false;
-          btn.lastChild.textContent = "Prenesi vse";
           return;
         }
-        btn.lastChild.textContent = "Prenašam " + (i + 1) + "/" + d.files.length + " …";
         go(d.files[i++].dl);
         setTimeout(next, 700);
       })();
@@ -112,18 +122,14 @@
   function bundle(btn, mode) {
     dlAllBusy = true;
     btn.disabled = true;
-    btn.lastChild.textContent = "Pripravljam …";
-    var verb = mode === "zip" ? "Pakiram " : "Shranjujem ";
-    function progress(i, n) { btn.lastChild.textContent = verb + i + "/" + n + " …"; }
-    function end() { dlAllBusy = false; btn.disabled = false; btn.lastChild.textContent = "Prenesi vse"; }
+    function end() { dlAllBusy = false; btn.disabled = false; }
     fresh().then(function (d) {
       var files = d.files.map(function (f) { return { name: f.name, url: f.url }; });
-      if (mode === "zip") return S.zipFiles(files, progress).then(function (blob) { S.saveBlob(blob, S.zipName()); });
-      return S.saveToFolder(files, progress);
+      if (mode === "zip") return S.zipFiles(files).then(function (blob) { S.saveBlob(blob, S.zipName()); });
+      return S.saveToFolder(files);
     }).then(end, function () {
       end();
-      btn.lastChild.textContent = "Ni uspelo — poskusi znova";
-      setTimeout(function () { if (!dlAllBusy) btn.lastChild.textContent = "Prenesi vse"; }, 3000);
+      toast("Prenos ni uspel. Poskusi znova ali prenesi vsako posebej.");
     });
   }
 

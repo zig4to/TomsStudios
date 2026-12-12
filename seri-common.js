@@ -524,9 +524,15 @@
     function draw() {
       if (!v.parentNode || !v.videoWidth || !window.createImageBitmap) return;
       var box = v.parentNode;
-      var dpr = Math.min(window.devicePixelRatio || 1, 3);
-      var h = Math.round(Math.max(box.clientHeight, 40) * dpr * 1.5);
-      var w = Math.round(v.videoWidth * h / v.videoHeight);
+      // dovolj ostro tudi za galerijo/mrežo (do 640 px po daljši strani)
+      var k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+      var w = Math.max(1, Math.round(v.videoWidth * k));
+      var h = Math.max(1, Math.round(v.videoHeight * k));
+      if (isFinite(v.duration) && v.duration > 0) {
+        var sec = Math.round(v.duration);
+        box.setAttribute("data-dur", (sec >= 3600 ? Math.floor(sec / 3600) + ":" : "") +
+          ("0" + Math.floor(sec % 3600 / 60)).slice(-2) + ":" + ("0" + sec % 60).slice(-2));
+      }
       createImageBitmap(v, { resizeWidth: w, resizeHeight: h, resizeQuality: "high" }).then(function (bmp) {
         if (!v.parentNode) return;
         var c = document.createElement("canvas");
@@ -721,28 +727,42 @@
 
     function shut() { document.removeEventListener("keydown", onKey); wrap.remove(); }
     function onKey(e) { if (e.key === "Escape") shut(); }
-    function option(title, note, fn, disabled, main) {
+    var SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    var ICONS = {
+      each: SVG + '<path d="M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5"/><path d="M2 8v12a2 2 0 0 0 2 2h10"/></svg>',
+      zip: SVG + '<path d="M10 12v-1"/><path d="M10 18v-2"/><path d="M10 7V6"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 .274 1.01"/><circle cx="10" cy="20" r="2"/></svg>',
+      folder: SVG + '<path d="M12 10v6"/><path d="m15 13-3 3-3-3"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>'
+    };
+    function option(icon, title, note, fn, disabled, main) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = "seri-choice-opt" + (main ? " is-main" : "");
       b.disabled = !!disabled;
+      var ic = document.createElement("span");
+      ic.className = "seri-choice-ic";
+      ic.innerHTML = ICONS[icon];
+      var tx = document.createElement("span");
+      tx.className = "seri-choice-tx";
       var t = document.createElement("strong");
       t.textContent = title;
       var n = document.createElement("span");
       n.textContent = note;
-      b.appendChild(t);
-      b.appendChild(n);
+      tx.appendChild(t);
+      tx.appendChild(n);
+      b.appendChild(ic);
+      b.appendChild(tx);
       b.addEventListener("click", function () { shut(); fn(); });
       box.appendChild(b);
       return b;
     }
     var big = opts.total > ZIP_MAX;
-    var first = option("Kot ZIP (ena datoteka)",
+    // privzeto: vsako posebej; ZIP kot druga možnost
+    var first = option("each", "Vsako posebej", "Vsaka datoteka se prenese ločeno.", opts.onEach, false, true);
+    option("zip", "Kot ZIP (ena datoteka)",
       big ? "Preveliko za ZIP (nad 1 GB) — izberi drugo možnost." : "Po razširitvi dobiš mapo z vsemi datotekami.",
-      opts.onZip, big, !big);
-    option("Vsako posebej", "Vsaka datoteka se prenese ločeno.", opts.onEach);
+      opts.onZip, big);
     if (window.showDirectoryPicker && opts.onFolder) {
-      option("V mapo …", "Izberi mapo na računalniku — datoteke se shranijo vanjo.", opts.onFolder);
+      option("folder", "V mapo …", "Izberi mapo na računalniku — datoteke se shranijo vanjo.", opts.onFolder);
     }
     var close = document.createElement("button");
     close.type = "button";
@@ -754,10 +774,49 @@
     document.addEventListener("keydown", onKey);
     wrap.appendChild(box);
     document.body.appendChild(wrap);
-    (first.disabled ? box.querySelector(".seri-choice-opt:not(:disabled)") : first).focus();
+    first.focus();
+  }
+
+  // Potrditveno okno (namesto window.confirm); opts: { title, text, okText, onOk }
+  function confirmDialog(opts) {
+    var old = document.querySelector(".seri-choice");
+    if (old) old.remove();
+    var wrap = document.createElement("div");
+    wrap.className = "seri-choice";
+    wrap.setAttribute("role", "alertdialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.setAttribute("aria-label", opts.title);
+    var box = document.createElement("div");
+    box.className = "seri-choice-box";
+    var h = document.createElement("h2");
+    h.textContent = opts.title;
+    var p = document.createElement("p");
+    p.textContent = opts.text || "";
+    function shut() { document.removeEventListener("keydown", onKey); wrap.remove(); }
+    function onKey(e) { if (e.key === "Escape") shut(); }
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "seri-choice-danger";
+    ok.textContent = opts.okText || "Izbriši";
+    ok.addEventListener("click", function () { shut(); opts.onOk(); });
+    var no = document.createElement("button");
+    no.type = "button";
+    no.className = "seri-choice-close";
+    no.textContent = "Prekliči";
+    no.addEventListener("click", shut);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) shut(); });
+    document.addEventListener("keydown", onKey);
+    box.appendChild(h);
+    box.appendChild(p);
+    box.appendChild(ok);
+    box.appendChild(no);
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    no.focus(); // varno: Enter ne izbriše po nesreči
   }
 
   window.SERI = {
+    confirmDialog: confirmDialog,
     videoThumb: videoThumb,
     zipFiles: zipFiles,
     zipName: zipName,

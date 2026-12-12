@@ -2085,6 +2085,12 @@ body.chat-mini-open { overflow: hidden; }
   .seri-in { gap: 10px; padding: 10px; }
   .seri-in-dl span { display: none; }
   .seri-in-dl { padding: 10px; }
+  /* gumb »Prenesi vse« obdrži napis tudi na telefonu */
+  .seri-in-all-btn span { display: inline; }
+  .seri-in-all-btn { padding: 9px 14px; }
+  .seri-in-all { gap: 8px; }
+  .seri-in-all-txt { font-size: .78rem; }
+  .seri-in-all-acts { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .seri-in.is-new, .seri-in.is-new::after, .seri-launch-badge { animation: none; }
@@ -2161,7 +2167,37 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
   gap: 12px;
   padding: 2px 4px 0 6px;
 }
-.seri-in-all-txt { font-size: .85rem; font-weight: 600; color: var(--text-soft); }
+.seri-in-all-txt { min-width: 0; font-size: .85rem; font-weight: 600; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seri-in-all-acts { display: flex; align-items: center; gap: 8px; }
+.seri-in-all-rm {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, transform .15s ease;
+}
+.seri-in-all-rm svg { width: 17px; height: 17px; }
+.seri-in-all-rm:hover, .seri-in-all-rm:focus-visible { color: #f43f5e; border-color: #f43f5e; outline: none; }
+.seri-in-all-rm:active { transform: scale(.94); }
+.seri-in-all-rm:disabled { opacity: .5; cursor: default; }
+.seri-choice-danger {
+  padding: 12px 16px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(100deg, #f43f5e, #e11d48);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px -10px #e11d48;
+}
+.seri-choice-danger:active { transform: scale(.98); }
 .seri-in-all-btn:disabled { opacity: .7; cursor: default; transform: none; }
 
 /* ---------- Računalnik: Šeri kot okvir pod klepetom (enak videz kot klepet) ---------- */
@@ -2236,9 +2272,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 .seri-choice-box > p { margin: -4px 0 4px; font-size: .85rem; color: var(--text-soft); text-align: center; }
 .seri-choice-opt {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  align-items: center;
+  gap: 13px;
   padding: 13px 16px;
   border-radius: 16px;
   border: 1px solid var(--border-strong);
@@ -2249,6 +2284,19 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
   cursor: pointer;
   transition: transform .15s ease, border-color .15s ease;
 }
+.seri-choice-ic {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(140deg, rgba(168, 85, 247, .22), rgba(236, 72, 153, .22));
+  color: #ec4899;
+}
+.seri-choice-ic svg { width: 21px; height: 21px; }
+.seri-choice-opt.is-main .seri-choice-ic { background: rgba(255, 255, 255, .2); color: #fff; }
+.seri-choice-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .seri-choice-opt strong { font-size: .95rem; }
 .seri-choice-opt span { font-size: .8rem; color: var(--text-soft); }
 .seri-choice-opt:hover:not(:disabled), .seri-choice-opt:focus-visible { border-color: #ec4899; outline: none; }
@@ -2257,3 +2305,125 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 .seri-choice-opt.is-main span { color: rgba(255, 255, 255, .85); }
 .seri-choice-opt:disabled { opacity: .5; cursor: not-allowed; }
 .seri-choice-close { margin-top: 2px; padding: 6px; border: none; background: none; color: var(--text-soft); font: inherit; font-size: .85rem; cursor: pointer; }
+
+/* ---------- Šeri: pogled prejetih (seznam / galerija / mreža) ---------- */
+.seri-in-list { display: flex; flex-direction: column; gap: 10px; }
+
+/* meni pogleda */
+.seri-view-menu {
+  position: absolute;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lift);
+  animation: seri-choice-in .15s ease;
+}
+.seri-view-opt {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 11px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.seri-view-opt svg { width: 18px; height: 18px; color: var(--text-soft); }
+.seri-view-opt:hover, .seri-view-opt:focus-visible { background: var(--surface); outline: none; }
+.seri-view-opt.is-on { background: linear-gradient(100deg, rgba(168, 85, 247, .2), rgba(236, 72, 153, .2)); }
+.seri-view-opt.is-on svg { color: #ec4899; }
+.seri-in-view:hover, .seri-in-view:focus-visible { color: #ec4899; border-color: #ec4899; }
+
+/* galerija in mreža: kartica = sličica + ime + velikost, gumba pod njo */
+.seri-in-list.is-masonry, .seri-in-list.is-grid { gap: 10px; }
+.seri-in-list.is-masonry { display: block; columns: 2 150px; column-gap: 10px; }
+.seri-in-list.is-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.is-masonry .seri-in, .is-grid .seri-in {
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 0 0 8px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.is-masonry .seri-in { break-inside: avoid; margin-bottom: 12px; }
+.is-masonry .seri-in::before, .is-grid .seri-in::before { display: none; }
+.is-masonry .seri-in-icon, .is-grid .seri-in-icon {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  font-size: 1.1rem;
+}
+.is-grid .seri-in-icon { aspect-ratio: 1; border-radius: 14px; font-size: .95rem; }
+.is-masonry .seri-in-icon.has-thumb { aspect-ratio: auto; min-height: 90px; padding: 3px; }
+.is-masonry .seri-in-icon.has-thumb img,
+.is-masonry .seri-in-icon.has-thumb video,
+.is-masonry .seri-in-icon.has-thumb canvas {
+  position: static;
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  border-radius: 13px;
+}
+.is-grid .seri-in-icon.has-thumb img,
+.is-grid .seri-in-icon.has-thumb video,
+.is-grid .seri-in-icon.has-thumb canvas { border-radius: 11px; }
+.is-masonry .seri-in-icon.is-preview:hover, .is-grid .seri-in-icon.is-preview:hover,
+.is-masonry .seri-in-icon.is-preview:focus-visible, .is-grid .seri-in-icon.is-preview:focus-visible { transform: translateY(-2px); }
+/* oznaka vrste (zgoraj desno) in trajanje videa (spodaj levo) */
+.is-masonry .seri-in-icon.has-thumb::before, .is-grid .seri-in-icon.has-thumb::before {
+  content: attr(data-ext);
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 1;
+  padding: 4px 9px;
+  border-radius: 0 13px 0 11px;
+  background: linear-gradient(140deg, var(--doc-a), var(--doc-b));
+  color: #fff;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+.is-grid .seri-in-icon.has-thumb::before { padding: 3px 7px; font-size: .58rem; border-radius: 0 11px 0 9px; }
+.is-masonry .seri-in-icon[data-dur]::after, .is-grid .seri-in-icon[data-dur]::after {
+  content: attr(data-dur);
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 1;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .55);
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 600;
+}
+.is-grid .seri-in-icon[data-dur]::after { left: 7px; bottom: 7px; padding: 2px 7px; font-size: .62rem; }
+.is-masonry .seri-in-body, .is-grid .seri-in-body { flex: 0 0 100%; min-width: 0; text-align: center; align-items: center; }
+.is-masonry .seri-in-from, .is-grid .seri-in-from { display: none; }
+.is-masonry .seri-in-name, .is-grid .seri-in-name { max-width: 100%; font-size: .9rem; }
+.is-grid .seri-in-name { font-size: .78rem; }
+.is-grid .seri-in-meta { font-size: .7rem; }
+.is-masonry .seri-in-dl, .is-grid .seri-in-dl { padding: 7px; }
+.is-masonry .seri-in-dl span, .is-grid .seri-in-dl span { display: none; }
+.is-masonry .seri-in-dl svg, .is-grid .seri-in-dl svg { width: 15px; height: 15px; }
+.is-masonry .seri-in-x, .is-grid .seri-in-x { width: 30px; height: 30px; }
+.is-masonry .seri-in.is-leaving, .is-grid .seri-in.is-leaving { transform: scale(.94); }

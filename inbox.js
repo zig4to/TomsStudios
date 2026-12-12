@@ -21,6 +21,8 @@
 
   var DL_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
+  var TRASH_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/></svg>';
   var X_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
@@ -120,8 +122,11 @@
     }
     // „Prenesi vse“: ko sta prispeli vsaj dve datoteki (nobena več ne prihaja)
     var arrived = items.filter(function (t) { return !t._arrive; });
-    if (arrived.length >= 2 && arrived.length === items.length) box.appendChild(allBar(arrived));
-    items.forEach(function (t) { box.appendChild(card(t)); });
+    if (items.length) box.appendChild(allBar(arrived, arrived.length >= 2 && arrived.length === items.length));
+    var list = document.createElement("div");
+    list.className = "seri-in-list is-" + view;
+    items.forEach(function (t) { list.appendChild(card(t)); });
+    if (items.length) box.appendChild(list);
     updateBadge();
     signThumbs();
   }
@@ -187,6 +192,7 @@
     var icon = document.createElement(canPreview ? "button" : "span");
     icon.className = "seri-in-icon" + (canPreview ? " is-preview" : "");
     icon.textContent = (S.ext(t.name) || "file").slice(0, 4).toUpperCase();
+    icon.setAttribute("data-ext", icon.textContent);
     if (canPreview) {
       icon.type = "button";
       icon.setAttribute("aria-label", (isVideo(t) ? "Predvajaj video " : "Predogled slike ") + t.name);
@@ -259,9 +265,54 @@
       });
   }
 
+  /* ---------- Pogled: seznam / galerija / mreža (zapomni na napravi) ---------- */
+  var VIEWS = [
+    { id: "list", name: "Seznam", icon: '<path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/>' },
+    { id: "masonry", name: "Galerija", icon: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>' },
+    { id: "grid", name: "Mreža", icon: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>' }
+  ];
+  var view = "list";
+  try { view = localStorage.getItem("seri-view") || "list"; } catch (e) {}
+  if (!VIEWS.some(function (v) { return v.id === view; })) view = "list";
+  function viewSvg(v) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + v.icon + "</svg>"; }
+
+  function viewMenu(btn) {
+    var old = document.querySelector(".seri-view-menu");
+    if (old) { old.remove(); return; }
+    var m = document.createElement("div");
+    m.className = "seri-view-menu";
+    m.setAttribute("role", "menu");
+    VIEWS.forEach(function (v) {
+      var o = document.createElement("button");
+      o.type = "button";
+      o.setAttribute("role", "menuitemradio");
+      o.setAttribute("aria-checked", v.id === view ? "true" : "false");
+      o.className = "seri-view-opt" + (v.id === view ? " is-on" : "");
+      o.innerHTML = viewSvg(v) + "<span>" + v.name + "</span>";
+      o.addEventListener("click", function () {
+        shut();
+        if (v.id === view) return;
+        view = v.id;
+        try { localStorage.setItem("seri-view", view); } catch (e) {}
+        render();
+      });
+      m.appendChild(o);
+    });
+    function shut() { m.remove(); document.removeEventListener("click", out, true); document.removeEventListener("keydown", key); }
+    function out(e) { if (!m.contains(e.target) && e.target !== btn && !btn.contains(e.target)) shut(); }
+    function key(e) { if (e.key === "Escape") shut(); }
+    document.body.appendChild(m);
+    var r = btn.getBoundingClientRect();
+    m.style.top = (r.bottom + window.scrollY + 6) + "px";
+    m.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + innerWidth - m.offsetWidth - 8)) + "px";
+    setTimeout(function () { document.addEventListener("click", out, true); }, 0);
+    document.addEventListener("keydown", key);
+    var on = m.querySelector(".is-on");
+    if (on) on.focus();
+  }
+
   /* ---------- Prenesi vse ---------- */
   var dlAllBusy = false;
-  var dlAllLabel = "Prenašam …";
 
   // izbira: ZIP / vsako posebej / v mapo (računalnik)
   function chooseAll(list, btn) {
@@ -278,22 +329,16 @@
   // ZIP ali mapa: URL-ji brez prenosne glave, nato zapakiraj/shrani
   function bundle(list, btn, mode) {
     dlAllBusy = true;
-    // gumb se ob osvežitvi seznama nariše na novo → vedno poišči trenutnega
-    function label(t) { dlAllLabel = t; var b = document.querySelector(".seri-in-all-btn"); if (b) b.lastChild.textContent = t; }
     btn.disabled = true;
-    label("Pripravljam …");
-    var verb = mode === "zip" ? "Pakiram " : "Shranjujem ";
-    function progress(i, n) { label(verb + i + "/" + n + " …"); }
     S.fileUrls(sb(), S.BUCKET, list, 3600, false).then(function (urls) {
       if (urls.some(function (u) { return !u; })) throw new Error("url");
       var files = list.map(function (t, i) { return { name: t.name, url: urls[i] }; });
       if (mode === "zip") {
-        return S.zipFiles(files, progress).then(function (blob) { S.saveBlob(blob, S.zipName()); return true; });
+        return S.zipFiles(files).then(function (blob) { S.saveBlob(blob, S.zipName()); return true; });
       }
-      return S.saveToFolder(files, progress);
+      return S.saveToFolder(files);
     }).then(function (ok) {
       dlAllBusy = false;
-      dlAllLabel = "Prenašam …";
       if (ok) {
         var now = new Date().toISOString();
         var ids = list.filter(function (t) { return !t.downloaded_at; }).map(function (t) { t.downloaded_at = now; return t.id; });
@@ -302,28 +347,60 @@
       render();
     }, function () {
       dlAllBusy = false;
-      dlAllLabel = "Prenašam …";
       render();
       alertFail();
     });
   }
 
-  function allBar(list) {
+  function allBar(list, canAll) {
     var bar = document.createElement("div");
     bar.className = "seri-in-all";
     var fresh = list.filter(function (t) { return !t.downloaded_at; }).length;
     var total = list.reduce(function (a, t) { return a + (Number(t.size) || 0); }, 0);
     var txt = document.createElement("span");
     txt.className = "seri-in-all-txt";
-    txt.textContent = list.length + " datotek · " + S.formatSize(total) + (fresh && fresh < list.length ? " · " + fresh + " novih" : "");
+    var cnt = list.length, cm = cnt % 100;
+    txt.textContent = cnt + " " + (cm === 1 ? "datoteka" : cm === 2 ? "datoteki" : (cm === 3 || cm === 4) ? "datoteke" : "datotek") + " · " + S.formatSize(total) + (fresh && fresh < list.length ? " · " + fresh + " novih" : "");
+    var vb = document.createElement("button");
+    vb.type = "button";
+    vb.className = "seri-in-all-rm seri-in-view";
+    vb.setAttribute("aria-label", "Pogled datotek");
+    vb.setAttribute("aria-haspopup", "menu");
+    vb.title = "Pogled";
+    vb.innerHTML = viewSvg(VIEWS.filter(function (v) { return v.id === view; })[0]);
+    vb.addEventListener("click", function () { viewMenu(vb); });
     var b = document.createElement("button");
     b.type = "button";
     b.className = "seri-in-dl seri-in-all-btn";
     b.disabled = dlAllBusy;
-    b.innerHTML = DL_ICON + "<span>" + (dlAllBusy ? dlAllLabel : "Prenesi vse") + "</span>";
+    b.innerHTML = DL_ICON + "<span>" + "Prenesi vse" + "</span>";
     b.addEventListener("click", function () { chooseAll(list.slice(), b); });
+    // koš: izbriše vse (po potrditvi)
+    var rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "seri-in-all-rm";
+    rm.setAttribute("aria-label", "Izbriši vse");
+    rm.title = "Izbriši vse";
+    rm.disabled = dlAllBusy;
+    rm.innerHTML = TRASH_ICON;
+    rm.addEventListener("click", function () {
+      var n = list.length, m = n % 100;
+      S.confirmDialog({
+        title: "Izbrišem vse?",
+        text: n + " " + (m === 1 ? "datoteka bo izbrisana" : m === 2 ? "datoteki bosta izbrisani" : (m === 3 || m === 4) ? "datoteke bodo izbrisane" : "datotek bo izbrisanih") + ". Tega ni mogoče razveljaviti.",
+        okText: "Izbriši vse",
+        onOk: function () { removeAll(list.slice()); }
+      });
+    });
+    var acts = document.createElement("div");
+    acts.className = "seri-in-all-acts";
+    acts.appendChild(vb);
+    if (canAll) {
+      acts.appendChild(rm);
+      acts.appendChild(b);
+    }
     bar.appendChild(txt);
-    bar.appendChild(b);
+    bar.appendChild(acts);
     return bar;
   }
 
@@ -333,7 +410,6 @@
     if (dlAllBusy) return;
     dlAllBusy = true;
     btn.disabled = true;
-    btn.lastChild.textContent = "Prenašam …";
     var i = 0, failed = 0;
     (function next() {
       if (i >= list.length) {
@@ -343,7 +419,6 @@
         return;
       }
       var t = list[i++];
-      btn.lastChild.textContent = "Prenašam " + i + "/" + list.length + " …";
       S.fileUrl(sb(), S.BUCKET, t, 600, true).then(function (url) {
         if (!url) { failed++; setTimeout(next, 50); return; }
         var a = document.createElement("a");
@@ -391,6 +466,19 @@
     t.textContent = "Datoteke ni bilo mogoče prenesti (morda je potekla).";
     t.classList.add("is-visible");
     setTimeout(function () { t.classList.remove("is-visible"); }, 3200);
+  }
+
+  // vse naenkrat: kartice odidejo, nato datoteke in vrstice (kot remove)
+  function removeAll(list) {
+    var ids = list.map(function (t) { return t.id; });
+    box.querySelectorAll(".seri-in").forEach(function (el) { el.classList.add("is-leaving"); });
+    setTimeout(function () {
+      items = items.filter(function (x) { return ids.indexOf(x.id) === -1; });
+      render();
+    }, 260);
+    S.removeFiles(sb(), S.BUCKET, list)
+      .then(function () { return sb().from("seri_transfers").delete().in("id", ids); })
+      .catch(function () {});
   }
 
   function remove(t, el) {
