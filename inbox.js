@@ -179,11 +179,11 @@
 
     el.appendChild(icon);
     el.appendChild(body);
-    if (isImage(t)) {
+    if (isImage(t) || isVideo(t)) {
       var eye = document.createElement("button");
       eye.type = "button";
       eye.className = "seri-in-eye";
-      eye.setAttribute("aria-label", "Predogled slike");
+      eye.setAttribute("aria-label", isVideo(t) ? "Predvajaj video" : "Predogled slike");
       eye.title = "Predogled";
       eye.innerHTML = EYE_ICON;
       eye.addEventListener("click", function () { preview(t, eye); });
@@ -272,11 +272,13 @@
 
   /* ---------- Predogled slike (SERI.lightbox) ---------- */
   function isImage(t) { return S.isImage(t.name, t.mime); }
+  function isVideo(t) { return S.isVideo(t.name, t.mime); }
 
   function preview(t, btn) {
     btn.disabled = true;
     // brez {download}: brskalnik sliko prikaže; predogled ne šteje kot prenos
-    S.fileUrl(sb(), S.BUCKET, t, 600, false).then(function (url) {
+    // video: daljša veljavnost, da ogled (in previjanje) ne obstane sredi videa
+    S.fileUrl(sb(), S.BUCKET, t, isVideo(t) ? 3600 : 600, false).then(function (url) {
       btn.disabled = false;
       if (!url) { alertFail(); return; }
       S.lightbox({

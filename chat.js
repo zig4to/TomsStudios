@@ -246,22 +246,29 @@
       return b;
     }
     if (m.file_path) {
-      if (S.isImage(m.file_name, m.file_mime) && !fileExpired(m)) {
+      if (isMedia(m) && !fileExpired(m)) {
+        var vid = S.isVideo(m.file_name, m.file_mime);
         b.classList.add("is-media");
         var btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "chat-img" + (urls[m.file_path] ? "" : " is-loading");
-        btn.setAttribute("aria-label", "Odpri sliko " + m.file_name);
+        btn.className = "chat-img" + (vid ? " chat-video" : "") + (urls[m.file_path] ? "" : " is-loading");
+        btn.setAttribute("aria-label", (vid ? "Predvajaj video " : "Odpri sliko ") + m.file_name);
         btn.setAttribute("data-path", m.file_path);
         if (urls[m.file_path]) btn.appendChild(img(m));
         btn.addEventListener("click", function () {
           if (!urls[m.file_path] || m._pending) return;
-          S.lightbox({
-            url: urls[m.file_path],
-            name: m.file_name,
-            mime: m.file_mime,
-            onDownload: function (dl) { download(m, dl); }
-          });
+          function open(url) {
+            S.lightbox({
+              url: url,
+              name: m.file_name,
+              mime: m.file_mime,
+              onDownload: function (dl) { download(m, dl); }
+            });
+          }
+          if (!vid) { open(urls[m.file_path]); return; }
+          // video: svež URL (velja 1 h), da predvajanje ne obstane sredi ogleda
+          S.fileUrl(sb, BUCKET, { path: m.file_path, r2: m.r2 }, 3600, false)
+            .then(function (u) { if (u) open(u); else toast("Videa ni bilo mogoče odpreti."); });
         });
         b.appendChild(btn);
       } else {
@@ -288,21 +295,39 @@
     return b;
   }
 
+  // slika ali video (pri videu je predogled prvi okvir; predvajanje v lightboxu)
+  function isMedia(m) { return S.isImage(m.file_name, m.file_mime) || S.isVideo(m.file_name, m.file_mime); }
+
   function img(m) {
-    var i = document.createElement("img");
+    var vid = S.isVideo(m.file_name, m.file_mime);
+    var i = document.createElement(vid ? "video" : "img");
+    var stick = nearBottom();
+    if (vid) {
+      i.muted = true;
+      i.playsInline = true;
+      i.setAttribute("playsinline", "");
+      i.preload = "metadata";
+      i.addEventListener("loadeddata", function () {
+        if (i.parentNode) i.parentNode.classList.remove("is-loading");
+        if (stick) toBottom(false);
+      });
+      i.addEventListener("error", fail);
+      i.src = urls[m.file_path] + "#t=0.1"; // prvi okvir kot sličica
+      return i;
+    }
     i.alt = m.file_name;
     i.loading = "lazy";
     i.decoding = "async";
-    var stick = nearBottom();
     i.onload = function () { if (stick) toBottom(false); };
-    i.onerror = function () {
+    i.onerror = fail;
+    i.src = urls[m.file_path];
+    return i;
+    function fail() {
       var btn = i.parentNode;
       if (!btn) return;
       btn.classList.remove("is-loading");
       btn.replaceWith(fileCard(m));
-    };
-    i.src = urls[m.file_path];
-    return i;
+    }
   }
 
   function fileCard(m) {
@@ -352,7 +377,7 @@
     if (signing) return;
     var need = msgs.filter(function (m) {
       return m.file_path && !m._pending && !urls[m.file_path] && !m._noUrl &&
-        S.isImage(m.file_name, m.file_mime) && !fileExpired(m);
+        isMedia(m) && !fileExpired(m);
     });
     if (!need.length) return;
     signing = true;
@@ -364,7 +389,7 @@
           if (u) {
             urls[m.file_path] = u;
             var btn = listEl.querySelector('.chat-img[data-path="' + m.file_path + '"]');
-            if (btn && !btn.querySelector("img")) {
+            if (btn && !btn.querySelector("img, video")) {
               btn.classList.remove("is-loading");
               btn.appendChild(img(m));
             }
@@ -627,7 +652,7 @@
       _pending: true,
       _pct: 0
     };
-    if (S.isImage(file.name, file.type)) {
+    if (S.isImage(file.name, file.type) || S.isVideo(file.name, file.type)) {
       try { urls[m.file_path] = URL.createObjectURL(file); } catch (e) {}
     }
     onNewMessage(m, true);

@@ -31,8 +31,11 @@
 
   /* ---------- Slike v oblačkih ---------- */
 
+  // slike in videi (video: prvi okvir + gumb ▶; predvajanje v lightboxu)
+  function isVid(m) { return S.isVideo(m.file_name, m.file_mime); }
+
   function showsImage(m) {
-    return m.file_path && !m._failed && S.isImage(m.file_name, m.file_mime) &&
+    return m.file_path && !m._failed && (S.isImage(m.file_name, m.file_mime) || isVid(m)) &&
       Date.now() - Date.parse(m.created_at) < FILE_DAYS * 86400000 && !m._noUrl;
   }
 
@@ -41,9 +44,20 @@
     var src = urls[m.file_path];
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "chat-mini-img" + (src ? "" : " is-loading");
-    btn.setAttribute("aria-label", "Odpri sliko " + m.file_name);
-    if (src) {
+    var vid = isVid(m);
+    btn.className = "chat-mini-img" + (vid ? " chat-mini-vid" : "") + (src ? "" : " is-loading");
+    btn.setAttribute("aria-label", (vid ? "Predvajaj video " : "Odpri sliko ") + m.file_name);
+    if (src && vid) {
+      var v = document.createElement("video");
+      v.muted = true;
+      v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.preload = "metadata";
+      v.addEventListener("loadeddata", function () { if (stick) listToBottom(); });
+      v.addEventListener("error", function () { m._noUrl = true; render(); });
+      v.src = src + "#t=0.1"; // prvi okvir kot sličica
+      btn.appendChild(v);
+    } else if (src) {
       var img = document.createElement("img");
       img.alt = m.file_name;
       img.decoding = "async";
@@ -61,17 +75,23 @@
     btn.addEventListener("click", function (e) {
       e.stopPropagation(); // strnjeno: klik na sliko ne odpre celega klepeta
       if (m._pending || !urls[m.file_path]) return;
-      S.lightbox({
-        url: urls[m.file_path],
-        name: m.file_name,
-        mime: m.file_mime,
-        onDownload: function (b) {
-          b.disabled = true;
-          S.downloadSigned(sb(), "chat", { path: m.file_path, r2: m.r2, name: m.file_name })
-            .catch(function (err) { toast(err.message); })
-            .then(function () { b.disabled = false; });
-        }
-      });
+      function open(url) {
+        S.lightbox({
+          url: url,
+          name: m.file_name,
+          mime: m.file_mime,
+          onDownload: function (b) {
+            b.disabled = true;
+            S.downloadSigned(sb(), "chat", { path: m.file_path, r2: m.r2, name: m.file_name })
+              .catch(function (err) { toast(err.message); })
+              .then(function () { b.disabled = false; });
+          }
+        });
+      }
+      if (!vid) { open(urls[m.file_path]); return; }
+      // video: svež URL (velja 1 h), da predvajanje ne obstane sredi ogleda
+      S.fileUrl(sb(), "chat", { path: m.file_path, r2: m.r2 }, 3600, false)
+        .then(function (u) { if (u) open(u); else toast("Videa ni bilo mogoče odpreti."); });
     });
     bub.appendChild(btn);
     if (m.body) {
@@ -119,7 +139,8 @@
     if (m._failed) return "⚠️ Ni poslano: " + (m.file_name || m.body || "");
     if (m._pending && m.file_path) return "⏳ " + m.file_name + " · " + Math.round(m._pct || 0) + " %";
     if (m.file_path) {
-      var kind = S.isImage(m.file_name, m.file_mime) ? "🖼️ Slika" : "📎 " + m.file_name;
+      var kind = S.isImage(m.file_name, m.file_mime) ? "🖼️ Slika"
+        : S.isVideo(m.file_name, m.file_mime) ? "▶ Video" : "📎 " + m.file_name;
       return m.body ? kind + " · " + m.body : kind;
     }
     return m.body || "";
@@ -468,7 +489,7 @@
       _pct: 0
     };
     // takojšen predogled lastne slike med nalaganjem
-    if (S.isImage(file.name, file.type)) {
+    if (S.isImage(file.name, file.type) || S.isVideo(file.name, file.type)) {
       try { urls[m.file_path] = URL.createObjectURL(file); } catch (e) {}
     }
     add(m);

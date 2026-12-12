@@ -399,6 +399,11 @@
     return /^image\//.test(mime || "") || IMG_EXT.test(ext(name));
   }
 
+  var VID_EXT = /^(mp4|mov|m4v|webm|mkv|3gp|ogv)$/;
+  function isVideo(name, mime) {
+    return /^video\//.test(mime || "") || VID_EXT.test(ext(name));
+  }
+
   /* ---------- Predogled slike čez cel zaslon (CSS .seri-lightbox v styles.css) ----------
      opts: { url, name, mime, onDownload(btn) } → vrne funkcijo za zapiranje. */
   var LB_DL =
@@ -410,7 +415,7 @@
   function lightbox(opts) {
     if (openLb) openLb();
     var lb = document.createElement("div");
-    lb.className = "seri-lightbox";
+    lb.className = "seri-lightbox" + (isVideo(opts.name, opts.mime) ? " is-video" : "");
     lb.setAttribute("role", "dialog");
     lb.setAttribute("aria-modal", "true");
     lb.setAttribute("aria-label", "Predogled: " + opts.name);
@@ -420,18 +425,36 @@
     var spinner = document.createElement("span");
     spinner.className = "seri-lightbox-spin";
     var cap = document.createElement("figcaption");
-    var img = document.createElement("img");
-    img.alt = opts.name;
-    img.decoding = "async";
-    img.onload = function () { spinner.remove(); fig.classList.add("is-loaded"); };
-    img.onerror = function () {
+    // video: predvaja takoj (brskalnik sproti nalaga kose), ni ga treba prej prenesti
+    var video = isVideo(opts.name, opts.mime);
+    var img = document.createElement(video ? "video" : "img");
+    function loaded() { spinner.remove(); fig.classList.add("is-loaded"); }
+    function failed() {
+      if (openLb !== close) return; // zaprto (odstranjen src) — ne prikazuj napake
       spinner.remove();
       img.remove();
       var p = document.createElement("p");
       p.className = "seri-lightbox-err";
-      p.textContent = "Te vrste slike brskalnik ne zna prikazati. Prenesi jo.";
+      p.textContent = video
+        ? "Tega videa brskalnik ne zna predvajati. Prenesi ga."
+        : "Te vrste slike brskalnik ne zna prikazati. Prenesi jo.";
       fig.insertBefore(p, cap);
-    };
+    }
+    if (video) {
+      img.controls = true;
+      img.autoplay = true;
+      img.playsInline = true;
+      img.setAttribute("playsinline", "");
+      img.preload = "metadata";
+      img.addEventListener("loadedmetadata", loaded);
+      img.addEventListener("canplay", loaded);
+      img.addEventListener("error", failed);
+    } else {
+      img.alt = opts.name;
+      img.decoding = "async";
+      img.onload = loaded;
+      img.onerror = failed;
+    }
     img.src = opts.url;
 
     var nm = document.createElement("span");
@@ -468,10 +491,12 @@
       openLb = null;
       document.removeEventListener("keydown", onKey);
       lb.classList.remove("is-open");
+      if (video) { try { img.pause(); img.removeAttribute("src"); img.load(); } catch (e) {} }
       setTimeout(function () { lb.remove(); }, 220);
     }
     x.addEventListener("click", close);
     lb.addEventListener("click", function (e) { if (e.target === lb || e.target === fig) close(); });
+    img.addEventListener("click", function (e) { e.stopPropagation(); });
     document.addEventListener("keydown", onKey);
     openLb = close;
     requestAnimationFrame(function () { lb.classList.add("is-open"); x.focus(); });
@@ -495,6 +520,7 @@
     upload: upload,
     uuid: uuid,
     isImage: isImage,
+    isVideo: isVideo,
     lightbox: lightbox,
     downloadSigned: downloadSigned,
     fileUrls: fileUrls,

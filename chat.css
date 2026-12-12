@@ -221,6 +221,24 @@ body.chat-page {
   min-height: 60px;
 }
 .chat-img img { display: block; max-width: min(200px, 52vw); max-height: 220px; object-fit: cover; }
+/* video: prvi okvir + gumb za predvajanje */
+.chat-video { position: relative; cursor: pointer; }
+.chat-video video { display: block; width: min(220px, 56vw); max-height: 220px; object-fit: cover; background: #000; pointer-events: none; }
+.chat-video::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(5, 8, 20, .55) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27white%27%3E%3Cpath d=%27M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z%27/%3E%3C/svg%3E") 55% 50% / 22px no-repeat;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.chat-video.is-loading::after { display: none; }
 .chat-img.is-loading { width: 180px; height: 130px; background: linear-gradient(100deg, var(--border) 30%, var(--border-strong), var(--border) 70%); background-size: 200% 100%; animation: chat-shimmer 1.2s linear infinite; }
 @keyframes chat-shimmer { to { background-position: -200% 0; } }
 .chat-caption { padding: 6px 9px 4px; white-space: pre-wrap; }
