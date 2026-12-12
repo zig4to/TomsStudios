@@ -1828,7 +1828,9 @@ body.chat-mini-open { overflow: hidden; }
 @keyframes seri-in-arrive { from { opacity: 0; transform: translateY(-18px) scale(.96); } }
 @keyframes seri-in-sheen { to { transform: translateX(100%); } }
 .seri-in.is-leaving { opacity: 0; transform: translateX(30px) scale(.97); }
-.seri-in.is-done { opacity: .62; }
+/* prenesena: zatemni vse razen predogleda slike/videa v ikoni */
+.seri-in.is-done > * { opacity: .62; transition: opacity .2s ease; }
+.seri-in.is-done > .seri-in-icon.has-thumb { opacity: 1; }
 .seri-in-icon {
   flex: none;
   display: grid;
@@ -1842,6 +1844,19 @@ body.chat-mini-open { overflow: hidden; }
   font-weight: 800;
   letter-spacing: .04em;
   box-shadow: 0 8px 18px -8px var(--doc-b);
+}
+/* predogled slike/videa v ikoni: barvni rob (preliv) ostane, znotraj sličica */
+.seri-in-icon.has-thumb { position: relative; overflow: hidden; color: transparent; }
+.seri-in-icon.has-thumb img,
+.seri-in-icon.has-thumb video {
+  position: absolute;
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  object-fit: cover;
+  border-radius: 6px 13px 6px 6px;
+  background: rgba(0, 0, 0, .25);
+  pointer-events: none;
 }
 .seri-in-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; }
 .seri-in-from { font-size: .74rem; font-weight: 600; color: var(--text-soft); }

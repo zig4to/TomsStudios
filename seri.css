@@ -599,3 +599,68 @@ body.seri-page {
 .seri-btn--add { display: inline-flex; align-items: center; gap: 6px; }
 .seri-btn--add svg { width: 16px; height: 16px; }
 .seri-file.is-beaming .seri-files { visibility: hidden; }
+
+/* deljena povezava (prejemnik »Povezava«) */
+.seri-share {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 8, 20, .6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: seri-share-in .25s ease;
+}
+@keyframes seri-share-in { from { opacity: 0; } }
+.seri-share-box {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 22px 18px;
+  border-radius: 24px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lift);
+  text-align: center;
+}
+.seri-share-ic {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #22d3ee, #6366f1);
+  color: #fff;
+  box-shadow: 0 12px 28px -10px #6366f1;
+}
+.seri-share-ic svg { width: 26px; height: 26px; }
+.seri-share-box h2 { margin: 0; font-size: 1.15rem; }
+.seri-share-box p { margin: 0; font-size: .88rem; color: var(--text-soft); }
+.seri-share-url {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: .82rem;
+  text-overflow: ellipsis;
+}
+.seri-share-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.seri-share-row .seri-btn { display: inline-flex; align-items: center; gap: 8px; }
+.seri-share-row .seri-btn svg { width: 17px; height: 17px; }
+.seri-share-close {
+  margin-top: 2px;
+  padding: 6px 14px;
+  border: none;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: .85rem;
+  cursor: pointer;
+}

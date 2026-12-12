@@ -12,6 +12,8 @@
   var uid = null;
   var items = [];
   var names = {};
+  var thumbs = {};     // path → podpisan URL za predogled v ikoni (slike, videi)
+  var thumbing = false;
   var channel = null;
   var tick = null;
 
@@ -123,6 +125,51 @@
     if (arrived.length >= 2 && arrived.length === items.length) box.appendChild(allBar(arrived));
     items.forEach(function (t) { box.appendChild(card(t)); });
     updateBadge();
+    signThumbs();
+  }
+
+  /* ---------- Predogled v ikoni (slike in videi): barvni rob ostane, znotraj sličica ---------- */
+  function hasThumb(t) { return !t._noThumb && (S.isImage(t.name, t.mime) || S.isVideo(t.name, t.mime)); }
+
+  function applyThumb(icon, t) {
+    var url = thumbs[t.path];
+    if (!url || !hasThumb(t) || icon.querySelector("img, video")) return;
+    var vid = S.isVideo(t.name, t.mime);
+    var m = document.createElement(vid ? "video" : "img");
+    function fail() { t._noThumb = true; icon.classList.remove("has-thumb"); if (m.parentNode) m.remove(); }
+    if (vid) {
+      m.muted = true;
+      m.playsInline = true;
+      m.setAttribute("playsinline", "");
+      m.preload = "metadata";
+      m.addEventListener("error", fail);
+      m.src = url + "#t=0.1"; // prvi okvir
+    } else {
+      m.alt = "";
+      m.decoding = "async";
+      m.onerror = fail;
+      m.src = url;
+    }
+    icon.classList.add("has-thumb");
+    icon.appendChild(m);
+  }
+
+  // podpisani URL-ji za sličice, v enem klicu; nato jih vstavi v že narisane ikone
+  function signThumbs() {
+    if (thumbing || !uid) return;
+    var need = items.filter(function (t) { return hasThumb(t) && !thumbs[t.path]; });
+    if (!need.length) return;
+    thumbing = true;
+    S.fileUrls(sb(), S.BUCKET, need, 3600, false).then(function (list) {
+      thumbing = false;
+      list.forEach(function (u, i) {
+        var t = need[i];
+        if (!u) { t._noThumb = true; return; }
+        thumbs[t.path] = u;
+        var el = box.querySelector('.seri-in[data-id="' + t.id + '"] .seri-in-icon');
+        if (el) applyThumb(el, t);
+      });
+    }, function () { thumbing = false; });
   }
 
   function card(t) {
@@ -139,6 +186,7 @@
     var icon = document.createElement("span");
     icon.className = "seri-in-icon";
     icon.textContent = (S.ext(t.name) || "file").slice(0, 4).toUpperCase();
+    applyThumb(icon, t);
 
     var body = document.createElement("div");
     body.className = "seri-in-body";

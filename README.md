@@ -98,6 +98,15 @@ RLS politike na `seri_transfers` / `chat_messages`).
 - Med nalaganjem zaslon ostane prižgan (Wake Lock), zgoraj je opozorilo, naj
   aplikacije ne zapiraš; zapiranje strani brskalnik še enkrat potrdi.
 
+### Deljena povezava (za nekoga brez računa)
+
+Med prejemniki v Šeriju je krog **Povezava**. Ko ga izbereš, se po nalaganju
+ustvari povezava `deli.html?t=<žeton>` (gumba Kopiraj in Deli), ki velja **24 ur**.
+Javna stran `deli.html` / `deli.js` (brez prijave) pokaže datoteke s predogledom
+in gumbi Prenesi / Prenesi vse; seznam in podpisane URL-je da Edge Function `R2`
+(dejanje `share_get`). Baza: `supabase/013_seri_shares.sql` (`seri_shares` z
+naključnim žetonom, `seri_share_files`); anon do tabel nima dostopa.
+
 ## Klepet — skupna soba
 
 Mini klepet na vrhu plošče (zadnja sporočila, hiter odgovor, razširitev čez cel zaslon; naslov „Klepet“) odpre

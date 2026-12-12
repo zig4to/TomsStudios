@@ -89,6 +89,41 @@ function disposition(name: string) {
   return `attachment;filename="${ascii}";filename*=UTF-8''${utf}`;
 }
 
+// Deljena povezava: { token } → pošiljatelj, potek in podpisani URL-ji (predogled + prenos).
+// Žeton je 32 hex znakov (naključen), brez prijave; za neveljaven ali potekel → 404.
+const TOKEN_RE = /^[0-9a-f]{32}$/;
+async function shareGet(token: unknown) {
+  const gone = () => json({ error: "Povezava ne obstaja ali je potekla." }, 404);
+  if (typeof token !== "string" || !TOKEN_RE.test(token)) return gone();
+  const { data: share } = await admin.from("seri_shares")
+    .select("id, sender_id, expires_at").eq("token", token)
+    .gt("expires_at", new Date().toISOString()).maybeSingle();
+  if (!share) return gone();
+  const { data: files } = await admin.from("seri_share_files")
+    .select("path, name, size, mime").eq("share_id", share.id).order("created_at");
+  if (!files || !files.length) return gone();
+
+  let sender = "Nekdo";
+  const { data: u } = await admin.auth.admin.getUserById(share.sender_id);
+  if (u?.user) {
+    const m = u.user.user_metadata || {};
+    const full = [m.first_name, m.last_name].filter(Boolean).join(" ").trim();
+    sender = full || (u.user.email || "").split("@")[0] || sender;
+  }
+
+  // URL-ji veljajo do poteka povezave, a največ 1 h (stran jih po potrebi osveži)
+  const left = Math.floor((Date.parse(share.expires_at) - Date.now()) / 1000);
+  const expires = Math.max(60, Math.min(3600, left));
+  const list = await Promise.all(files.map(async (f: { path: string; name: string; size: number; mime: string | null }) => ({
+    name: f.name,
+    size: f.size,
+    mime: f.mime,
+    url: await presign("GET", objUrl("seri", f.path), expires),
+    dl: await presign("GET", objUrl("seri", f.path), expires, { "response-content-disposition": disposition(f.name) }),
+  })));
+  return json({ sender, expires_at: share.expires_at, files: list });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Napačna metoda." }, 405);
@@ -98,6 +133,17 @@ Deno.serve(async (req) => {
   if (missing.length) {
     console.error("Manjkajo skrivnosti:", missing.join(", "));
     return json({ error: "Strežnik ni pravilno nastavljen (manjka: " + missing.join(", ") + ")." }, 500);
+  }
+
+  let body: any;
+  try { body = await req.json(); } catch { return json({ error: "Napačna zahteva." }, 400); }
+
+  // Javna stran deli.html (brez prijave): seznam datotek deljene povezave.
+  if (body?.action === "share_get") {
+    try { return await shareGet(body.token); } catch (e) {
+      console.error(e);
+      return json({ error: "Napaka strežnika." }, 500);
+    }
   }
 
   const auth = req.headers.get("Authorization") ?? "";
@@ -110,8 +156,6 @@ Deno.serve(async (req) => {
   if (authErr || !who?.user) return json({ error: "Nisi prijavljen." }, 401);
   const uid = who.user.id;
 
-  let body: any;
-  try { body = await req.json(); } catch { return json({ error: "Napačna zahteva." }, 400); }
   const area = body?.area;
   if (!AREAS.includes(area)) return json({ error: "Napačno območje." }, 400);
 

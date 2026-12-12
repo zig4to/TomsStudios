@@ -1,7 +1,8 @@
 /* Šeri — stran za pošiljanje datotek (seri.html).
    1) tapni prejemnike (zgoraj; lahko več), 2) tapni velik „+“ in izberi datoteko —
-   nalaganje v Supabase Storage se začne takoj, v izvirni obliki,
-   3) povleci kartico datoteke gor (ali „Pošlji“) → vrstica v seri_transfers za
+   nalaganje v Cloudflare R2 se začne takoj, v izvirni obliki,
+   3) pošlje se samodejno takoj po izbiri (ko je naloženo; ali „Pošlji“, če prejemnik
+      ni izbran) → vrstica v seri_transfers za
    vsakega prejemnika (vsak dobi svojo kopijo datoteke), prejemniki jo v živo
    vidijo na vrhu plošče (inbox.js). */
 (function () {
@@ -84,6 +85,11 @@
 
   var PHONE_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M5 18h7"/><rect x="16" y="8" width="6" height="12" rx="1.5"/></svg>';
+  var LINK_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+  // poseben »prejemnik«: deljena povezava za nekoga brez računa (deli.html, velja 24 ur)
+  var LINK_ID = "link";
+  var LINK_PERSON = { id: LINK_ID, name: "Povezava", link: true };
   var CHECK_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 
@@ -96,17 +102,19 @@
       btn.setAttribute("role", "option");
       btn.setAttribute("data-id", p.id);
       btn.setAttribute("aria-selected", isPicked(p.id) ? "true" : "false");
-      var c = S.personColors(p.id);
+      var c = p.link ? ["#22d3ee", "#6366f1"] : S.personColors(p.id);
       var av = document.createElement("span");
       av.className = "seri-avatar";
       av.style.setProperty("--pa", c[0]);
       av.style.setProperty("--pb", c[1]);
       if (p.me) av.innerHTML = PHONE_ICON;
+      else if (p.link) av.innerHTML = LINK_ICON;
       else av.textContent = S.initials(p.name);
       var nm = document.createElement("span");
       nm.className = "seri-person-name";
-      nm.textContent = p.me ? "Jaz" : p.name.split(/\s+/)[0];
-      btn.title = p.me ? "Jaz — na drugo napravo" : p.name;
+      nm.textContent = shortName(p);
+      btn.title = p.me ? "Jaz — na drugo napravo"
+        : p.link ? "Povezava — za nekoga brez računa (velja 24 ur)" : p.name;
       btn.appendChild(av);
       btn.appendChild(nm);
       btn.addEventListener("click", function () { toggleRecipient(p.id); });
@@ -138,7 +146,7 @@
     renderTo();
   }
 
-  function shortName(p) { return p.me ? "Jaz" : p.name.split(/\s+/)[0]; }
+  function shortName(p) { return p.me ? "Jaz" : p.link ? "Povezava" : p.name.split(/\s+/)[0]; }
 
   function renderTo() {
     var list = recipients.map(personById).filter(Boolean);
@@ -149,6 +157,13 @@
     }
     toEl.hidden = false;
     toEl.innerHTML = "";
+    if (list.length === 1 && list[0].link) {
+      toEl.appendChild(document.createTextNode("za deljeno"));
+      var sl = document.createElement("strong");
+      sl.textContent = "povezavo (velja 24 ur)";
+      toEl.appendChild(sl);
+      return;
+    }
     if (list.length === 1 && list[0].me) {
       toEl.appendChild(document.createTextNode("na tvojo drugo napravo"));
       var s0 = document.createElement("strong");
@@ -158,7 +173,7 @@
     }
     toEl.appendChild(document.createTextNode("za"));
     var strong = document.createElement("strong");
-    var names = list.map(function (p) { return list.length === 1 ? (p.me ? "Jaz" : p.name) : shortName(p); });
+    var names = list.map(function (p) { return list.length === 1 ? (p.me ? "Jaz" : p.name) : (p.link ? "povezava" : shortName(p)); });
     strong.textContent = names.length <= 3
       ? names.slice(0, -1).join(", ") + (names.length > 1 ? " in " : "") + names[names.length - 1]
       : names.slice(0, 2).join(", ") + " in še " + (names.length - 2);
@@ -176,7 +191,8 @@
   $("seriPickFile").addEventListener("click", function () { input.click(); });
   // „Galerija“: accept=image/*,video/* → telefon odpre izbirnik fotografij namesto datotek
   galleryBtn.addEventListener("click", function () { galleryInput.click(); });
-  $("seriAddMore").addEventListener("click", function () { input.click(); });
+  var addMoreBtn = $("seriAddMore");
+  addMoreBtn.addEventListener("click", function () { input.click(); });
   [input, galleryInput].forEach(function (inp) {
     inp.addEventListener("change", function () {
       if (inp.files && inp.files.length) pickFiles(Array.prototype.slice.call(inp.files));
@@ -264,6 +280,8 @@
     });
     if (fresh) showCard();
     renderFile();
+    // samodejno pošiljanje: brez vlečenja gor, odleti, ko je naloženo
+    if (!cur.sending) send();
   }
 
   function showCard() {
@@ -275,7 +293,7 @@
     plusBtn.hidden = true;
     plusHint.hidden = true;
     fileWrap.hidden = false;
-    swipeHint.hidden = false;
+    swipeHint.hidden = true; // pošiljanje je samodejno (send() takoj po izbiri)
     sendBtn.disabled = false;
     sendBtn.textContent = "Pošlji";
     renderTo();
@@ -317,6 +335,7 @@
       metaEl.textContent = S.formatSize(sum);
     }
     sendBtn.textContent = c.sending ? "Pošiljam …" : (n > 1 ? "Pošlji " + n : "Pošlji");
+    addMoreBtn.hidden = c.sending; // med pošiljanjem ni dodajanja
 
     filesEl.hidden = n < 2;
     filesEl.innerHTML = "";
@@ -432,13 +451,18 @@
     // Vsaka datoteka je naložena enkrat (it.path, za prvega prejemnika); za vsakega
     // naslednjega naredi kopijo na strežniku (brez ponovnega nalaganja), da lahko
     // vsak prejemnik svojo pobriše, ne da bi jo drugim.
+    // cilji: osebe (seri_transfers) in morebitna povezava (seri_shares) — vsak svojo kopijo
+    var users = to.filter(function (id) { return id !== LINK_ID; });
+    var targets = users.concat(to.indexOf(LINK_ID) !== -1 ? [LINK_ID] : []);
+    var share = null;
     var copies = [];
     Promise.all(c.items.map(function (it) { return it.promise; }))
       .then(function () {
+        if (c.cancelled) throw new Error("abort");
         var jobs = [];
         c.items.forEach(function (it) {
           it.paths = [it.path];
-          to.slice(1).forEach(function () {
+          targets.slice(1).forEach(function () {
             var p = session.user.id + "/" + S.uuid();
             it.paths.push(p);
             copies.push(p);
@@ -450,9 +474,16 @@
         return Promise.all(jobs);
       })
       .then(function () {
+        if (c.cancelled) throw new Error("abort");
+        if (targets[targets.length - 1] !== LINK_ID) return;
+        return createShare(c, targets.length - 1).then(function (sh) { share = sh; });
+      })
+      .then(function () {
+        if (c.cancelled) throw new Error("abort");
+        if (!users.length) return null;
         var rows = [];
         c.items.forEach(function (it) {
-          to.forEach(function (id, i) {
+          users.forEach(function (id, i) {
             rows.push({
               recipient_id: id,
               path: it.paths[i],
@@ -466,13 +497,24 @@
         return sb.from("seri_transfers").insert(rows);
       })
       .then(function (res) {
-        if (res && res.error) throw new Error("Pošiljanje ni uspelo.");
-        if (cur !== c) return;
+        if (res && res.error) {
+          if (share) sb.from("seri_shares").delete().eq("id", share.id).then(function () {});
+          throw new Error("Pošiljanje ni uspelo.");
+        }
+        if (share) c.shareUrl = new URL("deli.html?t=" + share.token, location.href).href;
+        if (cur !== c) { if (c.shareUrl) showShare(c.shareUrl); return; }
         flyTo(to);
       })
       .catch(function (err) {
         // pobriši morebitne že narejene kopije (vrstice niso bile vstavljene)
         if (copies.length) S.removeFiles(sb, S.BUCKET, copies.map(function (p) { return { path: p, r2: true }; })).catch(function () {});
+        if (c.cancelled) {
+          // preklicano med pošiljanjem: pobriši že naložene (nikomur niso bile poslane)
+          var up = c.items.filter(function (it) { return it.done; }).map(function (it) { return { path: it.path, r2: true }; });
+          if (up.length) S.removeFiles(sb, S.BUCKET, up).catch(function () {});
+          if (share) sb.from("seri_shares").delete().eq("id", share.id).then(function () {});
+          return;
+        }
         if (cur !== c) return;
         c.sending = false;
         sendBtn.disabled = false;
@@ -485,6 +527,96 @@
         else if (err && err.message && err.message !== "abort") toast(err.message);
         if (cur) springBack();
       });
+  }
+
+  /* ---------- Deljena povezava (za nekoga brez računa) ---------- */
+
+  // vrstica v seri_shares (žeton ustvari baza) + seznam datotek; vrne { id, token }
+  function createShare(c, idx) {
+    var exp = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    return sb.from("seri_shares").insert({ expires_at: exp }).select("id, token").single().then(function (res) {
+      if (res.error || !res.data) throw new Error("Povezave ni bilo mogoče ustvariti.");
+      var sh = res.data;
+      var rows = c.items.map(function (it) {
+        return { share_id: sh.id, path: it.paths[idx], name: it.file.name || "datoteka", size: it.file.size, mime: it.file.type || null };
+      });
+      return sb.from("seri_share_files").insert(rows).then(function (r) {
+        if (r.error) {
+          sb.from("seri_shares").delete().eq("id", sh.id).then(function () {});
+          throw new Error("Povezave ni bilo mogoče ustvariti.");
+        }
+        return sh;
+      });
+    });
+  }
+
+  var COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  var SHARE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>';
+
+  // okno s povezavo: Kopiraj, Deli (sistemski meni na telefonu), Zapri
+  function showShare(url) {
+    var old = document.querySelector(".seri-share");
+    if (old) old.remove();
+    var wrap = document.createElement("div");
+    wrap.className = "seri-share";
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.setAttribute("aria-label", "Deljena povezava");
+    var box = document.createElement("div");
+    box.className = "seri-share-box";
+    var ic = document.createElement("span");
+    ic.className = "seri-share-ic";
+    ic.innerHTML = LINK_ICON;
+    var h = document.createElement("h2");
+    h.textContent = "Povezava je pripravljena";
+    var p = document.createElement("p");
+    p.textContent = "Pošlji jo komurkoli — datoteke lahko prenese brez računa. Velja 24 ur.";
+    var inp = document.createElement("input");
+    inp.className = "seri-share-url";
+    inp.readOnly = true;
+    inp.value = url;
+    inp.addEventListener("focus", function () { inp.select(); });
+    var row = document.createElement("div");
+    row.className = "seri-share-row";
+    var copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "seri-btn seri-btn--go";
+    copy.innerHTML = COPY_ICON + "<span>Kopiraj</span>";
+    copy.addEventListener("click", function () {
+      function done() { copy.lastChild.textContent = "Kopirano ✓"; setTimeout(function () { copy.lastChild.textContent = "Kopiraj"; }, 1800); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done, function () { inp.focus(); inp.select(); });
+      } else { inp.focus(); inp.select(); try { document.execCommand("copy"); done(); } catch (e) {} }
+    });
+    row.appendChild(copy);
+    if (navigator.share) {
+      var sh = document.createElement("button");
+      sh.type = "button";
+      sh.className = "seri-btn seri-btn--ghost";
+      sh.innerHTML = SHARE_ICON + "<span>Deli</span>";
+      sh.addEventListener("click", function () {
+        navigator.share({ title: "Datoteke", text: "Datoteke za prenos (velja 24 ur):", url: url }).catch(function () {});
+      });
+      row.appendChild(sh);
+    }
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "seri-share-close";
+    close.textContent = "Zapri";
+    function shut() { document.removeEventListener("keydown", onKey); wrap.remove(); }
+    function onKey(e) { if (e.key === "Escape") shut(); }
+    close.addEventListener("click", shut);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) shut(); });
+    document.addEventListener("keydown", onKey);
+    box.appendChild(ic);
+    box.appendChild(h);
+    box.appendChild(p);
+    box.appendChild(inp);
+    box.appendChild(row);
+    box.appendChild(close);
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    copy.focus();
   }
 
   // Ikona razpade v delce, ki odletijo v avatar prejemnika; prejemnik isto
@@ -537,10 +669,12 @@
           var r = a.getBoundingClientRect();
           burst(r.left + r.width / 2, r.top + r.height / 2, ca, cb);
         });
-        var list = ids.map(personById).filter(Boolean);
+        var list = ids.map(personById).filter(function (p) { return p && !p.link; });
+        if (c.shareUrl) showShare(c.shareUrl);
         var n = c.items.length;
         var what = n > 1 ? n + " " + plural(n) + " " : "";
-        if (list.length === 1) {
+        if (!list.length) { /* samo povezava: okno s povezavo namesto obvestila */ }
+        else if (list.length === 1) {
           toast(list[0].me ? "Poslano " + what + "na tvojo drugo napravo ✓" : "Poslano " + what + "→ " + list[0].name + " ✓");
         } else {
           toast("Poslano " + what + list.length + (list.length === 2 ? " osebama" : " osebam") + " ✓");
@@ -578,7 +712,11 @@
     var c = cur;
     if (!c) return;
     cur = null;
-    if (!c.sending) c.items.forEach(dropItem);
+    if (!c.sending) { c.items.forEach(dropItem); return; }
+    // samodejno pošiljanje že teče: prekini nalaganje, pošiljanje se ustavi
+    // (če je vrstica že vstavljena, je datoteka že poslana — tega ni mogoče preklicati)
+    c.cancelled = true;
+    c.items.forEach(function (it) { if (it.up && !it.done) it.up.abort(); });
   }
 
   function reset() {
@@ -671,7 +809,7 @@
         if (u.id === s.user.id) me = { id: u.id, name: u.name, me: true };
         else others.push({ id: u.id, name: u.name || "Uporabnik" });
       });
-      people = (me ? [me] : [{ id: s.user.id, name: "Jaz", me: true }]).concat(others);
+      people = (me ? [me] : [{ id: s.user.id, name: "Jaz", me: true }]).concat([LINK_PERSON], others);
       // zapomnjena izbira (prej en sam prejemnik pod starim ključem)
       var saved = [];
       try {

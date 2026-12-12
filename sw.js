@@ -1,7 +1,7 @@
 /* Service worker — omogoča namestitev in delovanje brez povezave.
    Ob spremembi datotek povečaj VERZIJO, da se predpomnilnik osveži. */
 
-const VERZIJA = "v112";
+const VERZIJA = "v115";
 const CACHE = "ptomsetu-" + VERZIJA;
 
 const LUPINA = [
@@ -17,6 +17,8 @@ const LUPINA = [
   "./seri.js",
   "./seri.css",
   "./seri-common.js",
+  "./deli.html",
+  "./deli.js",
   "./inbox.js",
   "./chat.html",
   "./chat.js",
@@ -75,6 +77,7 @@ self.addEventListener("fetch", (e) => {
     const stran = url.pathname.endsWith("/admin.html") ? "./admin.html"
       : url.pathname.endsWith("/seri.html") ? "./seri.html"
       : url.pathname.endsWith("/chat.html") ? "./chat.html"
+      : url.pathname.endsWith("/deli.html") ? "./deli.html"
       : url.pathname.endsWith("/igra.html") ? "./igra.html"
       : url.pathname.endsWith("/prdoplav.html") ? "./prdoplav.html"
       : url.pathname.endsWith("/prdoplav-kontroler.html") ? "./prdoplav-kontroler.html"

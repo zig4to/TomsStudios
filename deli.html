@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="sl" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Datoteke · Bitneverse</title>
+<meta name="theme-color" content="#0b1020" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+<script>
+  // tema po nastavitvi naprave (stran je javna, brez nastavitev huba)
+  (function () {
+    var t;
+    try { t = localStorage.getItem("ptomsetu-theme"); } catch (e) {}
+    if (!t) t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<style>
+  .deli { width: min(560px, 100% - 32px); margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 0 40px; }
+  .deli-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 26px;
+    font-weight: 800; font-size: 1.15rem; letter-spacing: .01em; color: var(--text); }
+  .deli-brand img { width: 30px; height: 30px; border-radius: 9px; }
+  .deli-head { text-align: center; margin-bottom: 18px; }
+  .deli-head h1 { margin: 0 0 6px; font-size: clamp(1.25rem, 4vw, 1.55rem); line-height: 1.25; }
+  .deli-head p { margin: 0; color: var(--text-soft); font-size: .9rem; }
+  .deli-list { display: flex; flex-direction: column; gap: 10px; }
+  .deli-list .seri-in-all { margin-bottom: 2px; }
+  .deli-state { padding: 40px 16px; text-align: center; color: var(--text-soft); }
+  .deli-state strong { display: block; margin-bottom: 6px; color: var(--text); font-size: 1.05rem; }
+  .deli-foot { margin-top: 26px; text-align: center; font-size: .76rem; color: var(--text-soft); }
+  /* na javni strani napisi na gumbih ostanejo tudi na telefonu */
+  .deli .seri-in-dl span { display: inline; }
+</style>
+</head>
+<body>
+  <main class="deli">
+    <div class="deli-brand"><img src="icons/icon-192.png" alt="" />Bitneverse</div>
+    <div class="deli-head" id="deliHead" hidden>
+      <h1 id="deliTitle"></h1>
+      <p id="deliSub"></p>
+    </div>
+    <div class="deli-state" id="deliState">Nalagam …</div>
+    <div class="deli-list" id="deliList" hidden></div>
+    <p class="deli-foot">Poslano prek Šerija · datoteke so dostopne 24 ur od pošiljanja</p>
+  </main>
+
+  <script src="supabase-config.js"></script>
+  <script src="seri-common.js"></script>
+  <script src="deli.js"></script>
+</body>
+</html>
