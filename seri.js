@@ -90,12 +90,15 @@
   // poseben »prejemnik«: deljena povezava za nekoga brez računa (deli.html, velja 24 ur)
   var LINK_ID = "link";
   var LINK_PERSON = { id: LINK_ID, name: "Povezava", link: true };
+  var linkBtn = $("seriLinkBtn");
+  linkBtn.addEventListener("click", function () { toggleRecipient(LINK_ID); });
   var CHECK_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 
   function renderPeople() {
     peopleEl.innerHTML = "";
     people.forEach(function (p) {
+      if (p.link) return; // »Povezava« je gumb pod krogci (#seriLinkBtn)
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "seri-person";
@@ -143,6 +146,8 @@
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute("aria-selected", isPicked(btns[i].getAttribute("data-id")) ? "true" : "false");
     }
+    linkBtn.setAttribute("aria-pressed", isPicked(LINK_ID) ? "true" : "false");
+    $("seriLinkStep").hidden = !isPicked(LINK_ID);
     renderTo();
   }
 
@@ -182,7 +187,7 @@
 
   function pickedButtons() {
     return recipients.map(function (id) {
-      return peopleEl.querySelector('.seri-person[data-id="' + id + '"]');
+      return id === LINK_ID ? linkBtn : peopleEl.querySelector('.seri-person[data-id="' + id + '"]');
     }).filter(Boolean);
   }
 
@@ -553,8 +558,44 @@
   var COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
   var SHARE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>';
 
+  /* ---------- Povezava za prejem (posli.html: nekdo brez računa pošlje meni) ---------- */
+
+  var reqBtn = $("seriRequest");
+  var REQ_DAYS = 7;
+  reqBtn.addEventListener("click", function () {
+    if (cur) return;
+    // prejme vedno lastnik; dodatni prejemniki = trenutno izbrane osebe (brez Jaz in Povezave)
+    var extra = recipients.map(personById).filter(function (p) { return p && !p.me && !p.link; });
+    reqBtn.disabled = true;
+    var exp = new Date(Date.now() + REQ_DAYS * 86400000).toISOString();
+    sb.from("seri_requests")
+      .insert({ expires_at: exp, recipients: extra.map(function (p) { return p.id; }) })
+      .select("id, token").single()
+      .then(function (res) {
+        reqBtn.disabled = false;
+        if (res.error || !res.data) { toast("Povezave ni bilo mogoče ustvariti."); return; }
+        var url = new URL("posli.html?t=" + res.data.token, location.href).href;
+        var names = ["ti"].concat(extra.map(function (p) { return p.name.split(/\s+/)[0]; }));
+        var who = names.length === 1 ? "ti"
+          : names.slice(0, -1).join(", ") + " in " + names[names.length - 1];
+        showShare(url, {
+          title: "Povezava za prejem",
+          text: "Kdor jo odpre, ti lahko pošlje datoteke — tudi brez računa. Velja " + REQ_DAYS + " dni.",
+          who: names.length > 1 ? "Prejmete: " + who + " (pošiljatelj lahko druge odznači)." : "",
+          shareText: "Tu mi lahko pošlješ datoteke:",
+          // stikalo: gost lahko izbira med vsemi uporabniki Bitneverse
+          allow: function (on) {
+            return sb.from("seri_requests").update({ allow_all: on }).eq("id", res.data.id).select("id").then(function (r) {
+              if (r.error || !r.data || !r.data.length) throw new Error("fail");
+            });
+          }
+        });
+      }, function () { reqBtn.disabled = false; toast("Povezave ni bilo mogoče ustvariti."); });
+  });
+
   // okno s povezavo: Kopiraj, Deli (sistemski meni na telefonu), Zapri
-  function showShare(url) {
+  function showShare(url, o) {
+    o = o || {};
     var old = document.querySelector(".seri-share");
     if (old) old.remove();
     var wrap = document.createElement("div");
@@ -568,9 +609,36 @@
     ic.className = "seri-share-ic";
     ic.innerHTML = LINK_ICON;
     var h = document.createElement("h2");
-    h.textContent = "Povezava je pripravljena";
+    h.textContent = o.title || "Povezava je pripravljena";
     var p = document.createElement("p");
-    p.textContent = "Pošlji jo komurkoli — datoteke lahko prenese brez računa. Velja 24 ur.";
+    p.textContent = o.text || "Pošlji jo komurkoli — datoteke lahko prenese brez računa. Velja 24 ur.";
+    var allowRow = null;
+    if (o.allow) {
+      allowRow = document.createElement("label");
+      allowRow.className = "seri-share-allow";
+      var cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "seri-switch";
+      var txt = document.createElement("span");
+      txt.innerHTML = "<strong>Dovoli izbiro vseh uporabnikov</strong><em>Pošiljatelj lahko datoteke pošlje komurkoli v Bitneverse (vidi njihova imena).</em>";
+      cb.addEventListener("change", function () {
+        var on = cb.checked;
+        cb.disabled = true;
+        o.allow(on).then(function () { cb.disabled = false; }, function () {
+          cb.disabled = false;
+          cb.checked = !on;
+          toast("Nastavitve ni bilo mogoče shraniti.");
+        });
+      });
+      allowRow.appendChild(cb);
+      allowRow.appendChild(txt);
+    }
+    if (o.who) {
+      var w = document.createElement("span");
+      w.className = "seri-share-who";
+      w.textContent = " " + o.who;
+      p.appendChild(w);
+    }
     var inp = document.createElement("input");
     inp.className = "seri-share-url";
     inp.readOnly = true;
@@ -595,7 +663,7 @@
       sh.className = "seri-btn seri-btn--ghost";
       sh.innerHTML = SHARE_ICON + "<span>Deli</span>";
       sh.addEventListener("click", function () {
-        navigator.share({ title: "Datoteke", text: "Datoteke za prenos (velja 24 ur):", url: url }).catch(function () {});
+        navigator.share({ title: "Datoteke", text: o.shareText || "Datoteke za prenos (velja 24 ur):", url: url }).catch(function () {});
       });
       row.appendChild(sh);
     }
@@ -612,6 +680,7 @@
     box.appendChild(h);
     box.appendChild(p);
     box.appendChild(inp);
+    if (allowRow) box.appendChild(allowRow);
     box.appendChild(row);
     box.appendChild(close);
     wrap.appendChild(box);
@@ -626,7 +695,8 @@
     var c = cur;
     var avatars = function () {
       return ids.map(function (id) {
-        return peopleEl.querySelector('.seri-person[data-id="' + id + '"] .seri-avatar');
+        return id === LINK_ID ? linkBtn.querySelector(".seri-req-ic")
+          : peopleEl.querySelector('.seri-person[data-id="' + id + '"] .seri-avatar');
       }).filter(Boolean);
     };
     var svg = doc.querySelector("svg");

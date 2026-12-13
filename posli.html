@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="sl" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Pošlji datoteke · Bitneverse</title>
+<meta name="theme-color" content="#0b1020" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+<script>
+  // tema po nastavitvi naprave (stran je javna, brez nastavitev huba)
+  (function () {
+    var t;
+    try { t = localStorage.getItem("ptomsetu-theme"); } catch (e) {}
+    if (!t) t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<style>
+  .posli { width: min(560px, 100% - 32px); margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 0 40px; }
+  .posli-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 26px;
+    font-weight: 800; font-size: 1.15rem; letter-spacing: .01em; color: var(--text); }
+  .posli-brand img { width: 30px; height: 30px; border-radius: 9px; }
+  .posli-head { text-align: center; margin-bottom: 20px; }
+  .posli-head h1 { margin: 0 0 6px; font-size: clamp(1.25rem, 4vw, 1.55rem); line-height: 1.25; }
+  .posli-head p { margin: 0; color: var(--text-soft); font-size: .9rem; }
+  .posli-state { padding: 40px 16px; text-align: center; color: var(--text-soft); }
+  .posli-state strong { display: block; margin-bottom: 6px; color: var(--text); font-size: 1.05rem; }
+  .posli-app { display: flex; flex-direction: column; gap: 16px; }
+  .posli-label { margin: 0 0 8px; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-soft); }
+
+  /* prejemniki */
+  .posli-people { display: flex; flex-wrap: wrap; gap: 8px; }
+  .posli-person { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px;
+    border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface);
+    color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer;
+    transition: border-color .2s ease, background .2s ease, opacity .2s ease; }
+  .posli-person[aria-pressed="false"] { opacity: .55; }
+  .posli-person[aria-pressed="true"] { border-color: color-mix(in srgb, var(--pb) 70%, transparent);
+    background: color-mix(in srgb, var(--pb) 14%, var(--surface)); }
+  .posli-person:disabled { cursor: default; opacity: 1; }
+  .posli-av { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+    background: linear-gradient(140deg, var(--pa), var(--pb)); color: #fff; font-size: .72rem; font-weight: 800; }
+  .posli-tick { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 15px; height: 15px;
+    border-radius: 50%; background: #22c55e; border: 2px solid var(--surface-solid); }
+  .posli-tick svg { width: 9px; height: 9px; }
+  .posli-person[aria-pressed="false"] .posli-tick { display: none; }
+
+  .posli-name { width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; }
+  .posli-find { margin-bottom: 10px; padding: 10px 14px; font-size: .9rem; }
+  /* razredi z display: flex sicer povozijo atribut hidden */
+  .posli [hidden] { display: none !important; }
+  .posli-name:focus { outline: none; border-color: #a855f7; }
+
+  /* izbira datotek */
+  .posli-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; padding: 28px 16px;
+    border: 2px dashed var(--border-strong); border-radius: 22px; background: var(--surface);
+    color: var(--text); font: inherit; cursor: pointer; transition: border-color .2s ease, background .2s ease, transform .2s ease; }
+  .posli-drop:hover, .posli-drop.is-over { border-color: #a855f7; background: color-mix(in srgb, #a855f7 10%, var(--surface)); }
+  .posli-drop:active { transform: scale(.99); }
+  .posli-plus { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%;
+    background: linear-gradient(140deg, #a855f7, #ec4899); color: #fff; box-shadow: 0 12px 26px -12px #ec4899; }
+  .posli-plus svg { width: 28px; height: 28px; }
+  .posli-drop strong { font-size: 1rem; }
+  .posli-drop span { font-size: .82rem; color: var(--text-soft); }
+
+  .posli-list { display: flex; flex-direction: column; gap: 10px; }
+  .posli-list .seri-in.is-failed { border-color: #ef4444; }
+  .posli-ok { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #22c55e; }
+  .posli-ok svg { width: 16px; height: 16px; }
+
+  .posli-send { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px 20px;
+    border: none; border-radius: 999px; background: linear-gradient(100deg, #a855f7, #ec4899); color: #fff;
+    font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; box-shadow: 0 10px 24px -12px #ec4899;
+    transition: transform .2s ease, opacity .2s ease; }
+  .posli-send:active { transform: scale(.98); }
+  .posli-send:disabled { opacity: .5; cursor: default; }
+  .posli-send svg { width: 18px; height: 18px; }
+
+  .posli-done { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 30px 16px; text-align: center; }
+  .posli-done-ic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+    background: linear-gradient(140deg, #22c55e, #22d3ee); color: #fff; box-shadow: 0 14px 30px -12px #22c55e;
+    animation: posli-pop .5s cubic-bezier(.2, 1.4, .4, 1); }
+  .posli-done-ic svg { width: 30px; height: 30px; }
+  @keyframes posli-pop { from { transform: scale(.4); opacity: 0; } }
+  .posli-done h2 { margin: 0; font-size: 1.2rem; }
+  .posli-done p { margin: 0; color: var(--text-soft); font-size: .9rem; }
+  .posli-again { padding: 10px 20px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface);
+    color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+  .posli-foot { margin-top: 26px; text-align: center; font-size: .76rem; color: var(--text-soft); }
+</style>
+</head>
+<body>
+  <main class="posli">
+    <div class="posli-brand"><img src="icons/icon-192.png" alt="" />Bitneverse</div>
+    <div class="posli-head" id="posliHead" hidden>
+      <h1 id="posliTitle"></h1>
+      <p id="posliSub"></p>
+    </div>
+    <div class="posli-state" id="posliState">Nalagam …</div>
+
+    <div class="posli-app" id="posliApp" hidden>
+      <section id="posliPeopleWrap">
+        <p class="posli-label">Komu</p>
+        <input class="posli-name posli-find" id="posliFind" type="search" autocomplete="off" hidden
+          placeholder="Poišči še koga v Bitneverse …" aria-label="Poišči osebo" />
+        <div class="posli-people" id="posliPeople"></div>
+      </section>
+
+      <section>
+        <p class="posli-label"><label for="posliName">Tvoje ime</label></p>
+        <input class="posli-name" id="posliName" type="text" maxlength="60" autocomplete="name"
+          placeholder="Neobvezno — da prejemnik ve, od koga so" />
+      </section>
+
+      <button class="posli-drop" id="posliDrop" type="button">
+        <span class="posli-plus" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </span>
+        <strong>Izberi datoteke</strong>
+        <span>ali jih spusti sem · več naenkrat · do 2 GB na datoteko</span>
+      </button>
+      <input type="file" id="posliInput" multiple hidden />
+
+      <div class="posli-list" id="posliList"></div>
+
+      <button class="posli-send" id="posliSend" type="button" hidden disabled></button>
+    </div>
+
+    <div class="posli-done" id="posliDone" hidden>
+      <span class="posli-done-ic" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      </span>
+      <h2 id="posliDoneTitle">Poslano</h2>
+      <p id="posliDoneText"></p>
+      <button class="posli-again" id="posliAgain" type="button">Pošlji še kaj</button>
+    </div>
+
+    <p class="posli-foot">Šeri · Bitneverse · prejemnik ima datoteke na voljo 24 ur</p>
+  </main>
+
+  <script src="supabase-config.js"></script>
+  <script src="seri-common.js"></script>
+  <script src="posli.js"></script>
+</body>
+</html>

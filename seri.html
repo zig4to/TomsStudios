@@ -48,6 +48,20 @@
         <div class="seri-people-track" id="seriPeople" role="listbox" aria-multiselectable="true" aria-label="Uporabniki (izbereš lahko več)"></div>
       </section>
 
+      <!-- Povezave za ljudi brez računa: pošlji prek povezave (stikalo prejemnika) / prejmi prek povezave -->
+      <div class="seri-links">
+        <p class="seri-links-hint">Pošlji ali prejmi datoteke od nekoga brez Bitneverse računa</p>
+        <button class="seri-req seri-req--link" id="seriLinkBtn" type="button" data-id="link" aria-pressed="false" title="Pošlji prek povezave — za nekoga brez računa (velja 24 ur)">
+          <span class="seri-req-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+          <span>Pošlji</span>
+        </button>
+        <button class="seri-req" id="seriRequest" type="button" title="Ustvari povezavo, prek katere ti kdorkoli (tudi brez računa) pošlje datoteke">
+          <span class="seri-req-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
+          <span>Prejmi</span>
+        </button>
+        <p class="seri-links-step" id="seriLinkStep" hidden>Naloži datoteke in pošlji povezavo prejemniku.</p>
+      </div>
+
       <!-- Oder: velik plus ali kartica datoteke -->
       <section class="seri-stage" id="seriStage">
         <p class="seri-to" id="seriTo" hidden></p>

@@ -107,6 +107,26 @@ in gumbi Prenesi / Prenesi vse; seznam in podpisane URL-je da Edge Function `R2`
 (dejanje `share_get`). Baza: `supabase/013_seri_shares.sql` (`seri_shares` z
 naključnim žetonom, `seri_share_files`); anon do tabel nima dostopa.
 
+### Povezava za prejem (nekdo brez računa pošlje tebi)
+
+Pod velikim „+“ v Šeriju je gumb **Prejmi datoteke prek povezave**. Ustvari
+povezavo `posli.html?t=<žeton>`, ki velja **7 dni** in jo lahko uporabiš večkrat.
+Datoteke prejmeš vedno ti; če imaš ob ustvarjanju izbrane še druge osebe, so na
+povezavi ponujene tudi te (gost jih lahko odznači). Gost vpiše neobvezno ime,
+izbere datoteke (do 2 GB, do 50 naenkrat), nalagajo se takoj, „Pošlji“ jih pošlje.
+Prejemniki jih dobijo v Šeriju kot običajne prenose (24 ur) z oznako „… prek povezave“.
+
+Javna stran `posli.html` / `posli.js` gre prek Edge Function `R2` (dejanja
+`req_get`, `req_upload`, `req_send`, `req_remove`; service role). Datoteke so v
+mapi lastnika povezave (`seri/<owner_id>/<uuid>`) in štejejo v skupni prostor.
+Baza: `supabase/014_seri_requests.sql` (`seri_requests`, `seri_request_files`,
+stolpca `guest` in `guest_name` v `seri_transfers`).
+
+V oknu povezave je stikalo **Dovoli izbiro vseh uporabnikov** (privzeto izklopljeno,
+`supabase/015_seri_requests_allow_all.sql`, stolpec `allow_all`). Vklopljeno: gost
+vidi imena vseh (neblokiranih) uporabnikov in lahko pošlje komurkoli (največ 30
+naenkrat); privzeto izbrani ostanejo ti in tvoji izbrani, ostale najde z iskanjem.
+
 ## Klepet — skupna soba
 
 Mini klepet na vrhu plošče (zadnja sporočila, hiter odgovor, razširitev čez cel zaslon; naslov „Klepet“) odpre

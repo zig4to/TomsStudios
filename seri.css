@@ -258,6 +258,113 @@ body.seri-page {
 }
 .seri-plus-hint { margin: 14px 0 0; color: var(--text-soft); font-size: .9rem; text-align: center; }
 .seri-plus-hint span { opacity: .7; }
+/* povezava za prejem (posli.html) */
+.seri-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: calc(-1 * clamp(4px, 1.5vh, 16px));
+}
+.seri-links-hint {
+  flex-basis: 100%;
+  margin: 0 0 -2px;
+  text-align: center;
+  font-size: .78rem;
+  color: var(--text-soft);
+  opacity: .8;
+}
+.seri-links-step {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: .85rem;
+  font-weight: 600;
+  color: #22d3ee;
+  animation: seri-share-in .25s ease;
+}
+.seri-links-step[hidden] { display: none; }
+.seri-req {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color .2s ease, border-color .2s ease, transform .2s ease;
+}
+.seri-req:hover { color: var(--text); border-color: #22d3ee; }
+.seri-req:active { transform: scale(.96); }
+.seri-req:disabled { opacity: .5; cursor: progress; }
+.seri-req-ic { position: relative; display: grid; place-items: center; color: #22d3ee; }
+.seri-req svg { width: 16px; height: 16px; }
+.seri-req-ic .seri-person-check { right: -10px; bottom: -8px; }
+/* »Povezava« = prejemnik (stikalo), izbrana kot krogci zgoraj */
+/* izbrana: barvna obroba (prelivna), notranjost ostane temna */
+.seri-req--link[aria-pressed="true"] {
+  color: var(--text);
+  border: 2px solid transparent;
+  padding: 8px 15px;
+  background:
+    linear-gradient(var(--surface-solid), var(--surface-solid)) padding-box,
+    linear-gradient(140deg, #22d3ee, #6366f1) border-box;
+  box-shadow: 0 8px 22px -12px #6366f1;
+}
+.seri-req--link.is-target { transform: scale(1.08); }
+.seri-req[hidden] { display: none; }
+.seri-share-who { font-weight: 700; color: var(--text); }
+/* stikalo »Dovoli izbiro vseh uporabnikov« v oknu povezave za prejem */
+.seri-share-allow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.seri-share-allow span { display: flex; flex-direction: column; gap: 2px; }
+.seri-share-allow strong { font-size: .86rem; color: var(--text); }
+.seri-share-allow em { font-style: normal; font-size: .76rem; color: var(--text-soft); }
+.seri-switch {
+  flex: none;
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background .2s ease;
+}
+.seri-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
+  transition: transform .2s ease;
+}
+.seri-switch:checked { background: linear-gradient(140deg, #22d3ee, #6366f1); }
+.seri-switch:checked::after { transform: translateX(18px); }
+.seri-switch:disabled { opacity: .6; cursor: progress; }
+.seri-switch:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
 
 /* ---------- Kartica datoteke ---------- */
 .seri-file {
@@ -654,6 +761,21 @@ body.seri-page {
 .seri-share-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .seri-share-row .seri-btn { display: inline-flex; align-items: center; gap: 8px; }
 .seri-share-row .seri-btn svg { width: 17px; height: 17px; }
+/* Kopiraj in Deli: barvna obroba kot izbran gumb Pošlji */
+.seri-share-row .seri-btn,
+.seri-share-row .seri-btn--go,
+.seri-share-row .seri-btn--ghost {
+  color: var(--text);
+  border: 2px solid transparent;
+  padding: 9px 19px;
+  background:
+    linear-gradient(var(--surface-solid), var(--surface-solid)) padding-box,
+    linear-gradient(140deg, #22d3ee, #6366f1) border-box;
+  box-shadow: 0 8px 22px -12px #6366f1;
+}
+.seri-share-row .seri-btn svg { color: #22d3ee; }
+.seri-share-row .seri-btn:focus { outline: none; }
+.seri-share-row .seri-btn:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, #22d3ee 35%, transparent), 0 8px 22px -12px #6366f1; }
 .seri-share-close {
   margin-top: 2px;
   padding: 6px 14px;

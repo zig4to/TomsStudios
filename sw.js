@@ -1,7 +1,7 @@
 /* Service worker — omogoča namestitev in delovanje brez povezave.
    Ob spremembi datotek povečaj VERZIJO, da se predpomnilnik osveži. */
 
-const VERZIJA = "v138";
+const VERZIJA = "v139";
 const CACHE = "ptomsetu-" + VERZIJA;
 
 const LUPINA = [
@@ -19,6 +19,8 @@ const LUPINA = [
   "./seri-common.js",
   "./deli.html",
   "./deli.js",
+  "./posli.html",
+  "./posli.js",
   "./inbox.js",
   "./chat.html",
   "./chat.js",

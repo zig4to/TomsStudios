@@ -36,6 +36,11 @@
 
   function senderLabel(t) {
     if (t._local) return "Nalagam s te naprave";
+    // gost prek povezave za prejem (posli.html); sender_id je lastnik povezave
+    if (t.guest) {
+      var g = (t.guest_name || "").trim();
+      return (g || "Nekdo") + (t._arrive ? " ti pošilja prek povezave" : " prek povezave");
+    }
     if (t.sender_id === uid) return t._arrive ? "Prihaja s tvoje druge naprave" : "Od tebe";
     var n = (names[t.sender_id] || "Nekdo").split(/\s+/)[0];
     return n + (t._arrive ? " ti pošilja" : " ti je poslal");
@@ -697,7 +702,7 @@
 
   function load() {
     return sb().from("seri_transfers")
-      .select("id, sender_id, recipient_id, path, name, size, mime, r2, created_at, downloaded_at, expires_at")
+      .select("*") // * → deluje tudi pred 014 (stolpca guest, guest_name)
       .eq("recipient_id", uid)
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false })
