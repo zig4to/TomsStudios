@@ -1,7 +1,7 @@
 /* Service worker — omogoča namestitev in delovanje brez povezave.
    Ob spremembi datotek povečaj VERZIJO, da se predpomnilnik osveži. */
 
-const VERZIJA = "v142";
+const VERZIJA = "v143";
 const CACHE = "ptomsetu-" + VERZIJA;
 
 const LUPINA = [
@@ -130,6 +130,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(
     self.registration.showNotification(p.title || "Bitneverse", {
       body: p.body || "",
+      image: p.image || undefined, // slika dogodka (Android, računalnik)
       icon: p.icon || "./icons/icon-192.png",
       badge: "./icons/icon-192.png",
       tag: p.tag || "bitneverse",
