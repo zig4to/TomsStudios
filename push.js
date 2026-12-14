@@ -11,7 +11,7 @@
   // podpisuje z enim zasebnim ključem za obe aplikaciji. Javni ključ sme biti
   // v kodi, zasebni živi samo v skrivnostih funkcije.
   var VAPID_PUBLIC_KEY =
-    "BCyzjXYvw_0jxjMWD4Z8AAqn3tAak8tmvaxEPA1uaiaSoGnzeii8mBFVcdsAgttQNHN_GFOwo96gC-q-iK3YWGs";
+    "BJjQr1jPrpxSm_BZRDEIqSnBCm7SiqMdLDnvpTt5HgzHsqjaeXat2m80aGMVBnZNHQLDWfJGTKsb8PkzMcYvvQA";
   // Zastavica »uporabnik je obvestila vklopil«. Brez nje ne bi ločili
   // »izklopil sam« od »naročnino je pobrisal gumb Osveži vse«.
   var FLAG = "ptomsetu-push";
@@ -123,6 +123,26 @@
     }).then(function (res) { if (res.error) throw res.error; });
   }
 
+  // Naročnina je vezana na ključ, s katerim je nastala; push, podpisan z
+  // drugim ključem, storitev zavrne. Brskalniki brez options: predpostavi ok.
+  function keyMatches(sub) {
+    var key = sub && sub.options && sub.options.applicationServerKey;
+    if (!key) return true;
+    var have = new Uint8Array(key), want = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+    if (have.length !== want.length) return false;
+    for (var i = 0; i < have.length; i++) if (have[i] !== want[i]) return false;
+    return true;
+  }
+
+  // Obstoječa naročnina, a samo če je na trenutnem ključu; staro prekliče,
+  // ker subscribe() z drugim ključem sicer vrže napako.
+  function currentSub(reg) {
+    return reg.pushManager.getSubscription().then(function (sub) {
+      if (!sub || keyMatches(sub)) return sub;
+      return sub.unsubscribe().catch(function () {}).then(function () { return null; });
+    });
+  }
+
   function subscribe(reg) {
     return reg.pushManager.subscribe({
       userVisibleOnly: true, // brez tega brskalnik naročnine ne da
@@ -180,7 +200,7 @@
     if (!signedIn || !hasAccess || !supported() || lsGet(FLAG) !== "1") return;
     if (Notification.permission !== "granted") return;
     resyncing = registration().then(function (reg) {
-      return reg.pushManager.getSubscription().then(function (sub) {
+      return currentSub(reg).then(function (sub) {
         return sub ? saveOrRenew(reg, sub) : subscribe(reg).then(function (s) { return saveOrRenew(reg, s); });
       });
     }).then(refresh).catch(function (e) {
@@ -199,7 +219,7 @@
         if (perm === "denied") say("Obvestila so blokirana. Dovoli jih v nastavitvah brskalnika za to stran.");
         return;
       }
-      return reg.pushManager.getSubscription()
+      return currentSub(reg)
         .then(function (sub) { return sub || subscribe(reg); })
         .then(function (sub) { return saveOrRenew(reg, sub); })
         .then(function () { lsSet(FLAG, "1"); });
