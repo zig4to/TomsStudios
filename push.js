@@ -20,6 +20,7 @@
   var btn = document.getElementById("pushToggle");
   var label = document.getElementById("pushLabel");
   var msg = document.getElementById("pushMsg");
+  var testBtn = document.getElementById("pushTestBtn");
   if (!btn || !label) return;
 
   var state = "off";
@@ -60,7 +61,33 @@
     label.textContent = busy ? "Obvestila: počakaj …" : LABELS[state];
     btn.setAttribute("aria-pressed", String(state === "on"));
     btn.disabled = busy || state === "unsupported";
+    if (testBtn) {
+      testBtn.hidden = btn.hidden || state !== "on";
+      testBtn.disabled = busy;
+    }
   }
+
+  // Testno obvestilo samo na naprave prijavljenega uporabnika: funkcija
+  // prejemnika vzame iz žetona prijave, ne iz zahteve, zato nikogar drugega
+  // ne more doseči. Za preizkus, ne da bi ustvarili pravi dogodek (ta bi
+  // obvestil vse).
+  function sendTest() {
+    busy = true; paint(); say("");
+    window.sb.functions.invoke("notify-event", { body: { type: "TEST" } }).then(function (res) {
+      var d = res.data || {};
+      if (res.error) say("Pošiljanje ni uspelo: " + (res.error.message || res.error));
+      else if (d.note) say("Pošiljanje ni uspelo: " + d.note);
+      else if (!d.devices) say("Ta račun nima shranjene nobene naprave. Izklopi in znova vklopi obvestila.");
+      else if (d.sent) say("Poslano na " + d.sent + (d.sent === 1 ? " napravo" : d.sent === 2 ? " napravi" : d.sent < 5 ? " naprave" : " naprav") + ". Obvestilo bi moralo priti v nekaj sekundah.");
+      else say("Nobena naprava ni sprejela obvestila. Izklopi in znova vklopi obvestila.");
+    }).catch(function (e) {
+      say("Pošiljanje ni uspelo: " + (e && e.message ? e.message : e));
+    }).then(function () {
+      busy = false;
+      paint();
+    });
+  }
+  if (testBtn) testBtn.addEventListener("click", function () { if (!busy) sendTest(); });
 
   function say(text) {
     if (!msg) return;
