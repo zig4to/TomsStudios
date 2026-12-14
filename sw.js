@@ -1,7 +1,7 @@
 /* Service worker — omogoča namestitev in delovanje brez povezave.
    Ob spremembi datotek povečaj VERZIJO, da se predpomnilnik osveži. */
 
-const VERZIJA = "v139";
+const VERZIJA = "v140";
 const CACHE = "ptomsetu-" + VERZIJA;
 
 const LUPINA = [
@@ -27,6 +27,7 @@ const LUPINA = [
   "./chat.css",
   "./chat-mini.js",
   "./hub-back.js",
+  "./push.js",
   "./games.js",
   "./games.css",
   "./igra.html",
@@ -109,5 +110,49 @@ self.addEventListener("fetch", (e) => {
         return res;
       })
       .catch(() => caches.match(req).then((r) => r || Response.error()))
+  );
+});
+
+/* ---------- Push obvestila (push.js, supabase/016_push.sql) ----------
+   Pošilja jih funkcija notify-event iz masCajt. URL in ikona prideta v
+   payloadu kot absolutna naslova aplikacije, ki je obvestilo poslala, zato
+   klik odpre koledar na pravem dnevu, ne huba. */
+
+self.addEventListener("push", (e) => {
+  // Brskalnik zahteva vidno obvestilo za vsak push; brez njega lahko
+  // dovoljenje odvzame. Zato tudi neberljiv payload nekaj pokaže.
+  let p = {};
+  try {
+    p = e.data ? e.data.json() : {};
+  } catch (err) {
+    p = { body: e.data ? e.data.text() : "" };
+  }
+  e.waitUntil(
+    self.registration.showNotification(p.title || "Bitneverse", {
+      body: p.body || "",
+      icon: p.icon || "./icons/icon-192.png",
+      badge: "./icons/icon-192.png",
+      tag: p.tag || "bitneverse",
+      data: { url: p.url || "./" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const target = new URL((e.notification.data && e.notification.data.url) || "./", self.location.href).href;
+  const base = target.split("#")[0];
+  // Odprt zavihek te aplikacije raje fokusiraj in premakni na pravi dan, kot
+  // da odpreš še eno kopijo.
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if (c.url.startsWith(base) && "focus" in c) {
+          return (c.url === target || !("navigate" in c) ? Promise.resolve(c) : c.navigate(target).catch(() => c))
+            .then((cc) => (cc || c).focus());
+        }
+      }
+      return self.clients.openWindow ? self.clients.openWindow(target) : null;
+    })
   );
 });

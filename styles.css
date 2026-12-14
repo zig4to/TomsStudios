@@ -409,6 +409,9 @@ body {
 .user-avatar-popover-item svg { width: 16px; height: 16px; color: var(--text-soft); flex-shrink: 0; }
 .user-avatar-popover-item:hover { background: var(--surface); }
 .user-avatar-popover-item[hidden] { display: none; }
+/* obvestila: zvonec obarvan, ko so vklopljena; onemogočen gumb ne vabi h kliku */
+#pushToggle[aria-pressed="true"] svg { color: var(--accent, #6366f1); }
+.user-avatar-popover-item:disabled { cursor: default; opacity: .6; }
 
 /* puščica na "Nastavitve" se zasuka, ko je podmeni odprt — jasen znak, da se
    je odprl tu, ne nekje drugje */

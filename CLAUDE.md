@@ -33,3 +33,8 @@ brez odvisnosti. Podrobnosti (struktura, Šeri, R2, prva nastavitev) so v `READM
 - Datoteke Šerija in klepeta so v Cloudflare R2 (ne v Supabase Storage), prek podpisanih URL-jev
   iz funkcije `r2`.
 - Kartice so `<a href>` **brez** `target="_blank"`, da Android odpre nameščeno aplikacijo.
+- **Push obvestila**: `push.js` (Nastavitve → Obvestila o dogodkih) naroči SW huba z istim VAPID
+  javnim ključem kot masCajt in zapiše vrstico v `hub_push_subscriptions` (`016_push.sql`). Pošilja
+  jih Edge Function `notify-event` iz repozitorija masCajt; `sw.js` jih samo prikaže. "Osveži vse"
+  odregistrira vse SW in s tem ukine naročnine, zato jih `push.js` ob naslednjem odprtju obnovi
+  (zastavica `ptomsetu-push` v `localStorage`).
