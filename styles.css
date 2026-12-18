@@ -2882,3 +2882,28 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 .bc-remove:hover, .bc-remove:focus-visible { opacity: 1; background: color-mix(in srgb, #f43f5e 16%, transparent); color: #f43f5e; outline: none; }
 .bc-remove:disabled { opacity: .3; cursor: default; }
 .bc-remove svg { width: 13px; height: 13px; }
+
+/* Beer Counter: kompaktno, da se števci na telefonu ne prelijejo čez rob */
+.bc-now-tiles, .bc-podium, .bc-drinks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bc-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.bc-row > .bc-av { grid-row: auto; }
+.bc-drinks { grid-column: 1 / -1; }
+.bc-cnt { grid-template-columns: 26px minmax(0, 1fr) 26px; min-width: 0; }
+.bc-cnt button { margin: 0 1px; }
+.bc-val { min-width: 0; }
+@media (max-width: 480px) {
+  .bc { padding: 10px 10px 8px; }
+  .bc-row { padding: 7px; gap: 6px 8px; }
+  .bc-drinks { gap: 4px; }
+  .bc-cnt { height: 32px; grid-template-columns: 24px minmax(0, 1fr) 24px; }
+  .bc-cnt button { width: 24px; height: 24px; margin: 0; }
+  .bc-cnt button svg { width: 12px; height: 12px; }
+  .bc-val { gap: 2px; font-size: .86rem; }
+  .bc-val svg { width: 12px; height: 12px; }
+  .bc-tile { padding: 7px 8px; column-gap: 6px; }
+  .bc-tile svg { width: 17px; height: 17px; }
+  .bc-tile b { font-size: 1.02rem; }
+}
+@media (max-width: 340px) {
+  .bc-val svg { display: none; } /* na zelo ozkih zaslonih barva števca zadošča */
+}
