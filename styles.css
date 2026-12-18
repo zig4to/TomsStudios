@@ -2907,3 +2907,15 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 @media (max-width: 340px) {
   .bc-val svg { display: none; } /* na zelo ozkih zaslonih barva števca zadošča */
 }
+
+/* Pub Crawl Counter: »Zadnje spremembe« se strne */
+.bc-log-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 4px 2px; border: none; background: transparent; cursor: pointer;
+  font: inherit; font-size: .7rem; font-weight: 700; color: var(--text-soft);
+  text-transform: uppercase; letter-spacing: .06em; text-align: left;
+}
+.bc-log-head:hover, .bc-log-head:focus-visible { color: var(--text); outline: none; }
+.bc-log-head svg { width: 15px; height: 15px; transform: rotate(-90deg); transition: transform .2s ease; }
+.bc-log-head.is-open svg { transform: none; }
+.bc-log[hidden] { display: none; }

@@ -11,6 +11,7 @@
   if (!S || !box) return;
 
   var COLLAPSE_KEY = "beer-counter-collapsed";
+  var LOG_KEY = "beer-counter-log-open";     // »Zadnje spremembe«: privzeto strnjeno
   var LOG_SHOW = 5;
   var DRINKS = [
     { k: "beer", label: "pivo", cls: "" },
@@ -253,7 +254,11 @@
       : '<button class="bc-guest-btn" type="button" data-act="guest-open">' + ICON.userPlus + " Dodaj zunanjega</button>";
 
     if (log.length) {
-      html += '<div class="bc-log-head">Zadnje spremembe</div><ul class="bc-log">' +
+      var logOpen = false;
+      try { logOpen = localStorage.getItem(LOG_KEY) === "1"; } catch (e) {}
+      html += '<button class="bc-log-head' + (logOpen ? " is-open" : "") + '" type="button" data-act="log-toggle" aria-expanded="' + logOpen + '">' +
+        "<span>Zadnje spremembe</span>" + ICON.chev + "</button>" +
+        '<ul class="bc-log"' + (logOpen ? "" : " hidden") + ">" +
         log.slice(0, LOG_SHOW).map(function (l) {
           var who = "<b>" + esc(l.actor_id ? userName(l.actor_id) : "Nekdo") + "</b> ";
           var what;
@@ -293,6 +298,13 @@
     else if (act === "guest-open") { adding = "focus"; render(); }
     else if (act === "guest-cancel") { adding = false; render(); }
     else if (act === "guest-remove") removeGuest(b);
+    else if (act === "log-toggle") {
+      var open = b.getAttribute("aria-expanded") !== "true";
+      try { localStorage.setItem(LOG_KEY, open ? "1" : "0"); } catch (e) {}
+      b.setAttribute("aria-expanded", String(open));
+      b.classList.toggle("is-open", open);
+      b.nextElementSibling.hidden = !open;
+    }
   }
 
   function canRemove(p) { return isGuest(p) && (p.added_by === uid || admin); }
