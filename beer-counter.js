@@ -85,6 +85,7 @@
   var channel = null;
   var ready = false;
   var adding = false;    // odprt obrazec za zunanjega
+  var admin = false;     // admin lahko odstrani katerega koli zunanjega
   var freshId = null;    // vrstica / dogodek za animacijo
   var bump = null;       // "drinker:drink" za animacijo števila
 
@@ -225,7 +226,9 @@
       var nm = pName(p);
       return '<li class="bc-row' + (me ? " is-me" : "") + (p.id === freshId ? " is-new" : "") + '">' +
         avatar(p, "bc-av") +
-        '<span class="bc-name">' + esc(nm) + (isGuest(p) ? '<em class="bc-guest-tag">zunanji</em>' : "") + "</span>" +
+        '<span class="bc-name"><span class="bc-name-txt">' + esc(nm) + "</span>" + (isGuest(p) ? '<em class="bc-guest-tag">zunanji</em>' : "") +
+          (canRemove(p) ? '<button class="bc-remove" type="button" data-act="guest-remove" data-id="' + p.id +
+            '" aria-label="Odstrani ' + esc(nm) + '" title="Odstrani">' + ICON.x + "</button>" : "") + "</span>" +
         '<span class="bc-pts">' + sum(p) + " t.</span>" +
         '<div class="bc-drinks">' + DRINKS.map(function (d) {
           var v = p.c[d.k];
@@ -289,6 +292,34 @@
     else if (act === "add") change(b.dataset.id, b.dataset.k, +b.dataset.d);
     else if (act === "guest-open") { adding = "focus"; render(); }
     else if (act === "guest-cancel") { adding = false; render(); }
+    else if (act === "guest-remove") removeGuest(b);
+  }
+
+  function canRemove(p) { return isGuest(p) && (p.added_by === uid || admin); }
+
+  function removeGuest(btn) {
+    var p = people[btn.dataset.id];
+    if (!p || !canRemove(p)) return;
+    var n = sum(p);
+    if (!confirm("Odstranim " + p.name + " iz Beer Counterja?" +
+      (n ? " Izbrišejo se tudi " + n + " t. njegovih pijač." : ""))) return;
+    btn.disabled = true;
+    sb().from("beer_drinkers").delete().eq("id", p.id).select("id")
+      .then(function (res) {
+        if (res.error || !res.data || !res.data.length) {
+          btn.disabled = false;
+          toast("Ni uspelo odstraniti.");
+          return;
+        }
+        dropPerson(p.id);
+      });
+  }
+
+  function dropPerson(id) {
+    if (!people[id]) return;
+    delete people[id];
+    log = log.filter(function (l) { return l.drinker !== id && l.target_id !== id; });
+    render();
   }
 
   function onSubmit(e) {
@@ -420,6 +451,9 @@
         var go = function () { apply(ev); };
         if (!names[ev.actor_id]) loadNames().then(go, go); else go();
       })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "beer_drinkers" }, function (pl) {
+        if (pl.old && pl.old.id) dropPerson(pl.old.id);
+      })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "beer_drinkers" }, function (pl) {
         if (pl.new) addPerson(pl.new);
       })
@@ -443,6 +477,7 @@
         box.hidden = false;
         render();
         focusFromLink();
+        sb().rpc("is_admin").then(function (r) { if (uid === me && r.data === true) { admin = true; render(); } }, function () {});
         subscribe();
       })
       .catch(function () { /* tabela še ne obstaja → plošča ostane skrita */ });
@@ -456,6 +491,7 @@
     log = [];
     known = {};
     adding = false;
+    admin = false;
     ready = false;
     box.hidden = true;
     box.innerHTML = "";

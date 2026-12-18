@@ -2869,3 +2869,16 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
   0%, 60% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--beer) 70%, transparent), var(--shadow); }
 }
 @media (prefers-reduced-motion: reduce) { .bc.is-flash { animation: none; } }
+
+/* Beer Counter: odstrani zunanjega */
+.bc-name { display: flex; align-items: center; gap: 0; }
+.bc-name-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-name .bc-guest-tag { flex: none; }
+.bc-remove {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: 4px; padding: 0;
+  border: none; border-radius: 50%; background: transparent; color: var(--text-soft); cursor: pointer;
+  opacity: .7; transition: background .15s ease, color .15s ease, opacity .15s ease;
+}
+.bc-remove:hover, .bc-remove:focus-visible { opacity: 1; background: color-mix(in srgb, #f43f5e 16%, transparent); color: #f43f5e; outline: none; }
+.bc-remove:disabled { opacity: .3; cursor: default; }
+.bc-remove svg { width: 13px; height: 13px; }
