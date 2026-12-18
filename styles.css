@@ -2664,3 +2664,156 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 .seri-box-send svg { color: #ec4899; }
 .seri-box-send:hover, .seri-box-send:focus-visible { border-color: #ec4899; outline: none; transform: none; }
 .seri-box-send:active { transform: scale(.96); }
+
+/* ---------- Beer Counter nad klepetom (beer-counter.js) ---------- */
+.bc[hidden] { display: none; }
+.bc {
+  --beer: #d97706; --shot: #0284c7; --wine: #e11d48;
+  --bc-soft: color-mix(in srgb, var(--text) 9%, var(--surface-solid));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: clamp(14px, 2vw, 22px);
+  padding: 12px 12px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+}
+[data-theme="dark"] .bc { --beer: #fbbf24; --shot: #38bdf8; --wine: #fb7185; }
+.bc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bc-title { display: inline-flex; align-items: center; gap: 8px; font-size: .92rem; }
+.bc-mark {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; color: #fff;
+  background: linear-gradient(140deg, #f59e0b, #f97316 55%, #e11d48);
+}
+.bc-mark svg { width: 15px; height: 15px; }
+.bc-toggle {
+  display: grid; place-items: center; width: 30px; height: 30px;
+  border: none; border-radius: 50%; background: transparent; color: var(--text-soft); cursor: pointer;
+  transition: transform .25s ease, background .15s ease, color .15s ease;
+}
+.bc-toggle:hover, .bc-toggle:focus-visible { background: var(--bc-soft); color: var(--text); outline: none; }
+.bc-toggle svg { width: 18px; height: 18px; }
+.bc.is-collapsed .bc-toggle { transform: rotate(-90deg); }
+.bc.is-collapsed .bc-body { display: none; }
+.bc.is-collapsed { padding-bottom: 12px; }
+.bc-body { display: flex; flex-direction: column; gap: 10px; }
+
+/* pred pridružitvijo */
+.bc-start { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 4px 4px; }
+.bc-start-icons { display: flex; gap: 14px; }
+.bc-start-icons i { display: grid; color: var(--beer); }
+.bc-start-icons i.shot { color: var(--shot); }
+.bc-start-icons i.wine { color: var(--wine); }
+.bc-start-icons svg { width: 26px; height: 26px; }
+.bc-start-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; padding: 13px 18px; border: none; border-radius: 999px; cursor: pointer;
+  color: #fff; font: inherit; font-size: 1rem; font-weight: 800;
+  background: linear-gradient(140deg, #f59e0b, #f97316 55%, #e11d48);
+  box-shadow: 0 10px 24px -10px rgba(249, 115, 22, .7);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.bc-start-btn:hover { transform: translateY(-1px); }
+.bc-start-btn:active { transform: scale(.97); }
+.bc-start-btn:disabled { opacity: .6; cursor: default; }
+.bc-start-btn svg { width: 20px; height: 20px; }
+
+/* aktualno stanje */
+.bc-now { display: flex; flex-direction: column; gap: 6px; }
+.bc-now-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 2px; }
+.bc-now-head span:first-child { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+.bc-now-head span:last-child { font-size: .76rem; color: var(--text-soft); }
+.bc-now-head b { color: var(--text); font-weight: 800; }
+.bc-now-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bc-tile {
+  --c: var(--beer);
+  display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center;
+  padding: 8px 10px; border-radius: 12px; min-width: 0;
+  background: color-mix(in srgb, var(--c) 13%, var(--surface-solid));
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+}
+.bc-tile.shot, .bc-cnt.shot { --c: var(--shot); }
+.bc-tile.wine, .bc-cnt.wine { --c: var(--wine); }
+.bc-tile svg { grid-row: span 2; width: 20px; height: 20px; color: var(--c); }
+.bc-tile b { font-size: 1.15rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bc-tile span { font-size: .7rem; color: var(--text-soft); }
+
+/* lestvica: prvi trije */
+.bc-podium {
+  display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; gap: 8px;
+  padding: 10px 8px 0; border-radius: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--beer) 10%, transparent), transparent);
+}
+.bc-pod { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.bc-pod.is-empty { visibility: hidden; }
+.bc-pod.p1 { --medal: #f5b50a; }
+.bc-pod.p2 { --medal: #a8b4c4; }
+.bc-pod.p3 { --medal: #cd7f4a; }
+.bc-pod .bc-av { width: 36px; height: 36px; font-size: .74rem; box-shadow: 0 0 0 3px var(--surface-solid), 0 0 0 5px var(--medal); }
+.bc-pod.p1 .bc-av { width: 46px; height: 46px; font-size: .86rem; }
+.bc-pod-crown { display: grid; color: var(--medal); margin-bottom: -2px; }
+.bc-pod-crown svg { width: 18px; height: 18px; }
+.bc-pod-name { font-size: .8rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-pod-pts { font-size: .72rem; color: var(--text-soft); font-weight: 600; }
+.bc-pod-pts b { color: var(--text); font-size: .9rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bc-step {
+  width: 100%; display: grid; place-items: center;
+  border-radius: 10px 10px 0 0; color: #fff; font-weight: 800; font-size: 1.05rem;
+  background: linear-gradient(180deg, var(--medal), color-mix(in srgb, var(--medal) 55%, #000));
+}
+.bc-pod.p1 .bc-step { height: 52px; }
+.bc-pod.p2 .bc-step { height: 38px; }
+.bc-pod.p3 .bc-step { height: 28px; }
+
+/* udeleženci s števci */
+.bc-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bc-row {
+  display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 6px 10px;
+  padding: 8px 8px 8px 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 4%, var(--surface-solid));
+  border: 1px solid transparent;
+}
+.bc-row.is-me { border-color: color-mix(in srgb, var(--beer) 45%, transparent); }
+.bc-row.is-new, .bc-log li.is-new { animation: bc-in .45s ease; }
+@keyframes bc-in { from { opacity: 0; transform: translateY(-4px); } }
+.bc-av {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  color: #fff; font-size: .68rem; font-weight: 800;
+}
+.bc-row > .bc-av { grid-row: span 2; }
+.bc-name { font-size: .86rem; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-pts { font-size: .72rem; font-weight: 800; color: var(--text-soft); }
+.bc-drinks { grid-column: 2 / 4; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bc-cnt {
+  --c: var(--beer);
+  display: grid; grid-template-columns: 26px 1fr 26px; align-items: center;
+  height: 34px; border-radius: 999px;
+  background: color-mix(in srgb, var(--c) 13%, var(--surface-solid));
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+}
+.bc-cnt button {
+  display: grid; place-items: center; width: 26px; height: 26px; margin: 0 2px; padding: 0;
+  border: none; border-radius: 50%; background: transparent; color: var(--c); cursor: pointer;
+}
+.bc-cnt button:hover:not(:disabled) { background: color-mix(in srgb, var(--c) 22%, transparent); }
+.bc-cnt button:disabled { opacity: .3; cursor: default; }
+.bc-cnt button svg { width: 14px; height: 14px; }
+.bc-val {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  font-weight: 800; font-size: .92rem; font-variant-numeric: tabular-nums;
+}
+.bc-val svg { width: 14px; height: 14px; color: var(--c); flex: none; }
+.bc-val b { display: inline-block; min-width: 1ch; }
+.bc-val b.is-bump { animation: bc-bump .35s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes bc-bump { 40% { transform: scale(1.45); } }
+
+/* zadnje spremembe */
+.bc-log-head { font-size: .7rem; font-weight: 700; color: var(--text-soft); text-transform: uppercase; letter-spacing: .06em; margin: 2px 2px 0; }
+.bc-log { display: flex; flex-direction: column; gap: 3px; margin: 0 2px; padding: 0; list-style: none; }
+.bc-log li { display: flex; justify-content: space-between; gap: 8px; font-size: .74rem; color: var(--text-soft); }
+.bc-log li b { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  .bc-row.is-new, .bc-log li.is-new, .bc-val b.is-bump { animation: none; }
+}
