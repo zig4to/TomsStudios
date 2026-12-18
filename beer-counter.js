@@ -1,4 +1,4 @@
-/* Beer Counter na plošči (nad klepetom). Uporabnik se pridruži z »Začni piti«,
+/* Pub Crawl Counter na plošči (nad klepetom). Uporabnik se pridruži z »Začni piti«,
    nato lahko vsak vsakemu doda ali odvzame pivo, žganico ali vino (vsaka pijača
    = 1 točka). Kdor pije, lahko doda tudi zunanjega (gost brez računa, samo ime).
    Števec se ne ponastavi: stanje je vsota dogodkov v beer_events.
@@ -67,9 +67,9 @@
   }
 
   function shareLink() {
-    var text = "Pridruži se Beer Counterju v Bitneverse";
+    var text = "Pridruži se Pub Crawl Counterju v Bitneverse";
     if (navigator.share) {
-      navigator.share({ title: "Beer Counter", text: text, url: SHARE_URL }).catch(function () {});
+      navigator.share({ title: "Pub Crawl Counter", text: text, url: SHARE_URL }).catch(function () {});
       return;
     }
     var done = function () { toast("Povezava kopirana. Pošlji jo kolegom."); };
@@ -147,9 +147,9 @@
   function build() {
     box.innerHTML =
       '<div class="bc-head">' +
-        '<span class="bc-title"><span class="bc-mark">' + ICON.beer + "</span><strong>Beer Counter</strong></span>" +
+        '<span class="bc-title"><span class="bc-mark">' + ICON.beer + "</span><strong>Pub Crawl Counter</strong></span>" +
         '<span class="bc-tools">' +
-          '<button class="bc-share" type="button" aria-label="Deli povezavo do Beer Counterja" title="Deli povezavo">' + ICON.share + "</button>" +
+          '<button class="bc-share" type="button" aria-label="Deli povezavo do Pub Crawl Counterja" title="Deli povezavo">' + ICON.share + "</button>" +
           '<button class="bc-toggle" type="button">' + ICON.chev + "</button>" +
         "</span>" +
       "</div>" +
@@ -172,7 +172,7 @@
     var c = box.classList.contains("is-collapsed");
     var t = box.querySelector(".bc-toggle");
     t.setAttribute("aria-expanded", String(!c));
-    t.setAttribute("aria-label", c ? "Razširi Beer Counter" : "Strni Beer Counter");
+    t.setAttribute("aria-label", c ? "Razširi Pub Crawl Counter" : "Strni Pub Crawl Counter");
   }
 
   function render() {
@@ -301,7 +301,7 @@
     var p = people[btn.dataset.id];
     if (!p || !canRemove(p)) return;
     var n = sum(p);
-    if (!confirm("Odstranim " + p.name + " iz Beer Counterja?" +
+    if (!confirm("Odstranim " + p.name + " iz Pub Crawl Counterja?" +
       (n ? " Izbrišejo se tudi " + n + " t. njegovih pijač." : ""))) return;
     btn.disabled = true;
     sb().from("beer_drinkers").delete().eq("id", p.id).select("id")

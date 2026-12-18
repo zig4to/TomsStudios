@@ -1,7 +1,7 @@
 # Bitneverse (hub)
 
 Domača stran s karticami vseh aplikacij, prijavo in osebno nadzorno ploščo, plus funkcije, ki
-živijo samo tu: Šeri (pošiljanje datotek), klepet, Beer Counter (nad klepetom), igre, Prdoplav. Vanilla JS, brez builda in
+živijo samo tu: Šeri (pošiljanje datotek), klepet, Pub Crawl Counter (nad klepetom; koda, tabele in povezava `?pivo` še z imenom beer), igre, Prdoplav. Vanilla JS, brez builda in
 brez odvisnosti. Podrobnosti (struktura, Šeri, R2, prva nastavitev) so v `README.md`.
 
 ## Imena
