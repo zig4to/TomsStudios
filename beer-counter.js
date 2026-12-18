@@ -1,5 +1,5 @@
 /* Pub Crawl Counter na plošči (nad klepetom). Uporabnik se pridruži z »Začni piti«,
-   nato lahko vsak vsakemu doda ali odvzame pivo, žganico ali vino (vsaka pijača
+   nato lahko vsak sebi (in svojim zunanjim) doda ali odvzame pivo, žganico ali vino (vsaka pijača
    = 1 točka). Kdor pije, lahko doda tudi zunanjega (gost brez računa, samo ime).
    Števec se ne ponastavi: stanje je vsota dogodkov v beer_events.
    SQL: supabase/017_beer_counter.sql, 018_beer_guests.sql */
@@ -226,6 +226,7 @@
     html += '<ul class="bc-list">' + list.map(function (p) {
       var me = p.user_id === uid;
       var nm = pName(p);
+      var mine = canEdit(p);
       return '<li class="bc-row' + (me ? " is-me" : "") + (p.id === freshId ? " is-new" : "") + '">' +
         avatar(p, "bc-av") +
         '<span class="bc-name"><span class="bc-name-txt">' + esc(nm) + "</span>" + (isGuest(p) ? '<em class="bc-guest-tag">zunanji</em>' : "") +
@@ -234,12 +235,12 @@
         '<span class="bc-pts">' + sum(p) + " t.</span>" +
         '<div class="bc-drinks">' + DRINKS.map(function (d) {
           var v = p.c[d.k];
-          return '<div class="bc-cnt ' + d.cls + '" title="' + d.label + '">' +
-            '<button type="button" data-act="add" data-id="' + p.id + '" data-k="' + d.k + '" data-d="-1" aria-label="' +
-              esc(nm) + ": " + d.label + ' −1"' + (v > 0 ? "" : " disabled") + ">" + ICON.minus + "</button>" +
+          return '<div class="bc-cnt ' + d.cls + (mine ? "" : " is-ro") + '" title="' + d.label + '">' +
+            (mine ? '<button type="button" data-act="add" data-id="' + p.id + '" data-k="' + d.k + '" data-d="-1" aria-label="' +
+              esc(nm) + ": " + d.label + ' −1"' + (v > 0 ? "" : " disabled") + ">" + ICON.minus + "</button>" : "") +
             '<span class="bc-val">' + ICON[d.k] + '<b class="' + (bump === p.id + ":" + d.k ? "is-bump" : "") + '">' + v + "</b></span>" +
-            '<button type="button" data-act="add" data-id="' + p.id + '" data-k="' + d.k + '" data-d="1" aria-label="' +
-              esc(nm) + ": " + d.label + ' +1">' + ICON.plus + "</button>" +
+            (mine ? '<button type="button" data-act="add" data-id="' + p.id + '" data-k="' + d.k + '" data-d="1" aria-label="' +
+              esc(nm) + ": " + d.label + ' +1">' + ICON.plus + "</button>" : "") +
           "</div>";
         }).join("") + "</div>" +
       "</li>";
@@ -308,6 +309,8 @@
     }
   }
 
+  // pijače lahko vnaša samo zase (in za zunanje, ki jih je sam dodal)
+  function canEdit(p) { return p.user_id === uid || (isGuest(p) && p.added_by === uid); }
   function canRemove(p) { return isGuest(p) && (p.added_by === uid || admin); }
 
   function removeGuest(btn) {
@@ -379,7 +382,7 @@
 
   function change(id, k, d) {
     var p = people[id];
-    if (!p || (d < 0 && p.c[k] <= 0)) return;
+    if (!p || !canEdit(p) || (d < 0 && p.c[k] <= 0)) return;
     var ev = { id: crypto.randomUUID(), target_id: id, actor_id: uid, drink: k, delta: d, created_at: new Date().toISOString() };
     known[ev.id] = true;
     apply(ev);

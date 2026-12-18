@@ -2798,6 +2798,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
   border: none; border-radius: 50%; background: transparent; color: var(--c); cursor: pointer;
 }
 .bc-cnt button:hover:not(:disabled) { background: color-mix(in srgb, var(--c) 22%, transparent); }
+.bc-cnt.is-ro { grid-template-columns: minmax(0, 1fr); }
 .bc-cnt button:disabled { opacity: .3; cursor: default; }
 .bc-cnt button svg { width: 14px; height: 14px; }
 .bc-val {
