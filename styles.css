@@ -2853,3 +2853,19 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 }
 .bc-guest-cancel:hover { background: var(--bc-soft); color: var(--text); }
 .bc-guest-cancel svg { width: 16px; height: 16px; }
+
+/* Beer Counter: deljenje povezave in poudarek ob odprtju iz povezave (?pivo) */
+.bc-tools { display: flex; align-items: center; gap: 2px; }
+.bc-share {
+  display: grid; place-items: center; width: 30px; height: 30px;
+  border: none; border-radius: 50%; background: transparent; color: var(--text-soft); cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.bc-share:hover, .bc-share:focus-visible { background: var(--bc-soft); color: var(--text); outline: none; }
+.bc-share svg { width: 17px; height: 17px; }
+.bc { scroll-margin-top: 16px; }
+.bc.is-flash { animation: bc-flash 1.8s ease; }
+@keyframes bc-flash {
+  0%, 60% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--beer) 70%, transparent), var(--shadow); }
+}
+@media (prefers-reduced-motion: reduce) { .bc.is-flash { animation: none; } }

@@ -31,8 +31,51 @@
     chev: ic('<path d="m6 9 6 6 6-6"/>', 2.2),
     crown: ic('<path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.29l4.27-3.66a.5.5 0 0 1 .82.5l-2.83 10.25a1 1 0 0 1-.96.75H5.8a1 1 0 0 1-.96-.75L2.01 6a.5.5 0 0 1 .82-.5L7.1 9.16a1 1 0 0 0 1.52-.29z"/><path d="M5 21h14"/>'),
     userPlus: ic('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>'),
-    x: ic('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 2.2)
+    x: ic('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 2.2),
+    share: ic('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/>')
   };
+
+  // Povezava za kolege: ?pivo odpre hub (na Androidu nameščeno aplikacijo),
+  // razpre ploščo in se pomakne nanjo. Zastavico shranimo v sessionStorage,
+  // da preživi prijavo, parameter pa takoj odstranimo iz naslova.
+  var SHARE_URL = "https://zig4to.github.io/TomsStudios/?pivo";
+  var FOCUS_KEY = "beer-counter-focus";
+  try {
+    var qp = new URLSearchParams(location.search);
+    if (qp.has("pivo")) {
+      sessionStorage.setItem(FOCUS_KEY, "1");
+      qp.delete("pivo");
+      var rest = qp.toString();
+      history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+    }
+  } catch (e) {}
+
+  function focusFromLink() {
+    var want = false;
+    try { want = sessionStorage.getItem(FOCUS_KEY) === "1"; sessionStorage.removeItem(FOCUS_KEY); } catch (e) {}
+    if (!want) return;
+    if (box.classList.contains("is-collapsed")) {
+      box.classList.remove("is-collapsed");
+      setCollapsed(false);
+      syncToggle();
+    }
+    requestAnimationFrame(function () {
+      box.scrollIntoView({ behavior: "smooth", block: "start" });
+      box.classList.add("is-flash");
+      setTimeout(function () { box.classList.remove("is-flash"); }, 1800);
+    });
+  }
+
+  function shareLink() {
+    var text = "Pridruži se Beer Counterju v Bitneverse";
+    if (navigator.share) {
+      navigator.share({ title: "Beer Counter", text: text, url: SHARE_URL }).catch(function () {});
+      return;
+    }
+    var done = function () { toast("Povezava kopirana. Pošlji jo kolegom."); };
+    if (navigator.clipboard) navigator.clipboard.writeText(SHARE_URL).then(done, function () { window.prompt("Kopiraj povezavo:", SHARE_URL); });
+    else window.prompt("Kopiraj povezavo:", SHARE_URL);
+  }
 
   var uid = null;
   var names = {};        // user_id → ime (člani huba)
@@ -104,9 +147,13 @@
     box.innerHTML =
       '<div class="bc-head">' +
         '<span class="bc-title"><span class="bc-mark">' + ICON.beer + "</span><strong>Beer Counter</strong></span>" +
-        '<button class="bc-toggle" type="button">' + ICON.chev + "</button>" +
+        '<span class="bc-tools">' +
+          '<button class="bc-share" type="button" aria-label="Deli povezavo do Beer Counterja" title="Deli povezavo">' + ICON.share + "</button>" +
+          '<button class="bc-toggle" type="button">' + ICON.chev + "</button>" +
+        "</span>" +
       "</div>" +
       '<div class="bc-body"></div>';
+    box.querySelector(".bc-share").addEventListener("click", shareLink);
     box.querySelector(".bc-toggle").addEventListener("click", function () {
       var c = !box.classList.contains("is-collapsed");
       box.classList.toggle("is-collapsed", c);
@@ -395,6 +442,7 @@
         build();
         box.hidden = false;
         render();
+        focusFromLink();
         subscribe();
       })
       .catch(function () { /* tabela še ne obstaja → plošča ostane skrita */ });
