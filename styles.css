@@ -2817,3 +2817,39 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 @media (prefers-reduced-motion: reduce) {
   .bc-row.is-new, .bc-log li.is-new, .bc-val b.is-bump { animation: none; }
 }
+
+/* Beer Counter: zunanji (gosti brez računa) */
+.bc-guest-tag {
+  margin-left: 6px; padding: 1px 7px; border-radius: 999px; vertical-align: 1px;
+  font-style: normal; font-size: .64rem; font-weight: 700; color: var(--text-soft);
+  background: var(--bc-soft);
+}
+.bc-av.is-guest { outline: 2px dashed color-mix(in srgb, var(--text-soft) 60%, transparent); outline-offset: 1px; }
+.bc-guest-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed var(--border-strong); background: transparent;
+  color: var(--text-soft); font: inherit; font-size: .84rem; font-weight: 600;
+  transition: background .15s ease, color .15s ease;
+}
+.bc-guest-btn:hover, .bc-guest-btn:focus-visible { background: var(--bc-soft); color: var(--text); outline: none; }
+.bc-guest-btn svg { width: 16px; height: 16px; }
+.bc-guest-form { display: flex; align-items: center; gap: 6px; }
+.bc-guest-input {
+  flex: 1; min-width: 0; height: 38px; padding: 0 14px;
+  border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--bc-soft); color: var(--text); font: inherit; font-size: .9rem;
+}
+.bc-guest-input:focus { outline: none; border-color: var(--beer); }
+.bc-guest-save {
+  height: 38px; padding: 0 16px; border: none; border-radius: 999px; cursor: pointer;
+  color: #fff; font: inherit; font-size: .86rem; font-weight: 700;
+  background: linear-gradient(140deg, #f59e0b, #f97316 55%, #e11d48);
+}
+.bc-guest-save:disabled { opacity: .6; cursor: default; }
+.bc-guest-cancel {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none;
+  border: none; border-radius: 50%; background: transparent; color: var(--text-soft); cursor: pointer;
+}
+.bc-guest-cancel:hover { background: var(--bc-soft); color: var(--text); }
+.bc-guest-cancel svg { width: 16px; height: 16px; }

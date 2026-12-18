@@ -1,7 +1,8 @@
 /* Beer Counter na plošči (nad klepetom). Uporabnik se pridruži z »Začni piti«,
    nato lahko vsak vsakemu doda ali odvzame pivo, žganico ali vino (vsaka pijača
-   = 1 točka). Števec se ne ponastavi: stanje je vsota dogodkov v beer_events.
-   SQL: supabase/017_beer_counter.sql */
+   = 1 točka). Kdor pije, lahko doda tudi zunanjega (gost brez računa, samo ime).
+   Števec se ne ponastavi: stanje je vsota dogodkov v beer_events.
+   SQL: supabase/017_beer_counter.sql, 018_beer_guests.sql */
 (function () {
   "use strict";
 
@@ -28,18 +29,21 @@
     plus: ic('<path d="M12 5v14M5 12h14"/>', 2.6),
     minus: ic('<path d="M5 12h14"/>', 2.6),
     chev: ic('<path d="m6 9 6 6 6-6"/>', 2.2),
-    crown: ic('<path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.29l4.27-3.66a.5.5 0 0 1 .82.5l-2.83 10.25a1 1 0 0 1-.96.75H5.8a1 1 0 0 1-.96-.75L2.01 6a.5.5 0 0 1 .82-.5L7.1 9.16a1 1 0 0 0 1.52-.29z"/><path d="M5 21h14"/>')
+    crown: ic('<path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.29l4.27-3.66a.5.5 0 0 1 .82.5l-2.83 10.25a1 1 0 0 1-.96.75H5.8a1 1 0 0 1-.96-.75L2.01 6a.5.5 0 0 1 .82-.5L7.1 9.16a1 1 0 0 0 1.52-.29z"/><path d="M5 21h14"/>'),
+    userPlus: ic('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>'),
+    x: ic('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 2.2)
   };
 
   var uid = null;
-  var names = {};
-  var people = {};       // user_id → { id, joined_at, c: { beer, shot, wine } }
-  var log = [];          // { id, actor_id, target_id, drink, delta, created_at } ali { join: true, … }
+  var names = {};        // user_id → ime (člani huba)
+  var people = {};       // drinker id → { id, user_id, name, added_by, joined_at, c: { beer, shot, wine } }
+  var log = [];          // dogodki { id, actor_id, target_id, drink, delta, created_at } ali { join: true, drinker, actor_id, … }
   var known = {};        // id dogodkov, ki so že upoštevani (lastni optimistični)
   var channel = null;
   var ready = false;
+  var adding = false;    // odprt obrazec za zunanjega
   var freshId = null;    // vrstica / dogodek za animacijo
-  var bump = null;       // "user:drink" za animacijo števila
+  var bump = null;       // "drinker:drink" za animacijo števila
 
   function sb() { return window.sb; }
 
@@ -48,9 +52,16 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-  function firstName(id) {
+  function userName(id) {
     if (id === uid) return "Ti";
     return (names[id] || "Nekdo").split(/\s+/)[0];
+  }
+  function pName(p) { return p.user_id ? userName(p.user_id) : p.name; }
+  function drinkerName(id) { return people[id] ? pName(people[id]) : "Nekdo"; }
+  function isGuest(p) { return !p.user_id; }
+  function joined() {
+    for (var k in people) if (people[k].user_id === uid) return true;
+    return false;
   }
   function sum(p) { return p.c.beer + p.c.shot + p.c.wine; }
   function ago(iso) {
@@ -61,10 +72,12 @@
     var d = new Date(iso);
     return d.getDate() + ". " + (d.getMonth() + 1) + ".";
   }
-  function avatar(id, cls) {
-    var c = S.personColors(id);
-    return '<span class="' + cls + '" style="background:linear-gradient(140deg,' + c[0] + "," + c[1] + ')">' +
-      esc(S.initials(names[id] || "?")) + "</span>";
+  function avatar(p, cls) {
+    var c = S.personColors(p.id);
+    var full = p.user_id ? names[p.user_id] : p.name;
+    return '<span class="' + cls + (isGuest(p) ? " is-guest" : "") +
+      '" style="background:linear-gradient(140deg,' + c[0] + "," + c[1] + ')">' +
+      esc(S.initials(full || "?")) + "</span>";
   }
   function collapsed() {
     try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch (e) { return false; }
@@ -100,7 +113,9 @@
       setCollapsed(c);
       syncToggle();
     });
-    box.querySelector(".bc-body").addEventListener("click", onClick);
+    var body = box.querySelector(".bc-body");
+    body.addEventListener("click", onClick);
+    body.addEventListener("submit", onSubmit);
     box.classList.toggle("is-collapsed", collapsed());
     syncToggle();
   }
@@ -115,7 +130,7 @@
   function render() {
     var body = box.querySelector(".bc-body");
     if (!body) return;
-    if (!people[uid]) {
+    if (!joined()) {
       body.innerHTML =
         '<div class="bc-start">' +
           '<div class="bc-start-icons"><i class="beer">' + ICON.beer + '</i><i class="shot">' + ICON.shot +
@@ -124,6 +139,11 @@
         "</div>";
       return;
     }
+
+    // obrazec za zunanjega ohrani vneseno besedilo čez osvežitve
+    var oldInp = body.querySelector(".bc-guest-input");
+    var draft = oldInp ? oldInp.value : "";
+    var hadFocus = oldInp && document.activeElement === oldInp;
 
     var list = Object.keys(people).map(function (k) { return people[k]; });
     list.sort(function (a, b) { return sum(b) - sum(a) || (a.joined_at < b.joined_at ? -1 : 1); });
@@ -146,22 +166,22 @@
       if (!p || !sum(p)) return '<div class="bc-pod p' + (i + 1) + ' is-empty"></div>';
       return '<div class="bc-pod p' + (i + 1) + '">' +
         (i === 0 ? '<span class="bc-pod-crown">' + ICON.crown + "</span>" : "") +
-        avatar(p.id, "bc-av") +
-        '<span class="bc-pod-name">' + esc(firstName(p.id)) + "</span>" +
+        avatar(p, "bc-av") +
+        '<span class="bc-pod-name">' + esc(pName(p)) + "</span>" +
         '<span class="bc-pod-pts"><b>' + sum(p) + "</b> t.</span>" +
         '<div class="bc-step">' + (i + 1) + "</div>" +
       "</div>";
     }).join("") + "</div>";
 
     html += '<ul class="bc-list">' + list.map(function (p) {
-      var me = p.id === uid;
+      var me = p.user_id === uid;
+      var nm = pName(p);
       return '<li class="bc-row' + (me ? " is-me" : "") + (p.id === freshId ? " is-new" : "") + '">' +
-        avatar(p.id, "bc-av") +
-        '<span class="bc-name">' + esc(firstName(p.id)) + "</span>" +
+        avatar(p, "bc-av") +
+        '<span class="bc-name">' + esc(nm) + (isGuest(p) ? '<em class="bc-guest-tag">zunanji</em>' : "") + "</span>" +
         '<span class="bc-pts">' + sum(p) + " t.</span>" +
         '<div class="bc-drinks">' + DRINKS.map(function (d) {
           var v = p.c[d.k];
-          var nm = firstName(p.id);
           return '<div class="bc-cnt ' + d.cls + '" title="' + d.label + '">' +
             '<button type="button" data-act="add" data-id="' + p.id + '" data-k="' + d.k + '" data-d="-1" aria-label="' +
               esc(nm) + ": " + d.label + ' −1"' + (v > 0 ? "" : " disabled") + ">" + ICON.minus + "</button>" +
@@ -173,16 +193,29 @@
       "</li>";
     }).join("") + "</ul>";
 
+    // dodaj zunanjega (osebo brez računa v Bitneverse)
+    html += adding
+      ? '<form class="bc-guest-form" autocomplete="off">' +
+          '<input class="bc-guest-input" type="text" maxlength="40" placeholder="Ime zunanjega" aria-label="Ime zunanjega" enterkeyhint="done" />' +
+          '<button class="bc-guest-save" type="submit">Dodaj</button>' +
+          '<button class="bc-guest-cancel" type="button" data-act="guest-cancel" aria-label="Prekliči">' + ICON.x + "</button>" +
+        "</form>"
+      : '<button class="bc-guest-btn" type="button" data-act="guest-open">' + ICON.userPlus + " Dodaj zunanjega</button>";
+
     if (log.length) {
       html += '<div class="bc-log-head">Zadnje spremembe</div><ul class="bc-log">' +
         log.slice(0, LOG_SHOW).map(function (l) {
-          var who = "<b>" + esc(firstName(l.actor_id)) + "</b> ";
+          var who = "<b>" + esc(l.actor_id ? userName(l.actor_id) : "Nekdo") + "</b> ";
           var what;
-          if (l.join) what = l.actor_id === uid ? "si začel piti" : "je začel piti";
+          var p = l.join ? people[l.drinker] : null;
+          if (l.join && p && isGuest(p)) what = (l.actor_id === uid ? "si dodal " : "je dodal ") + "<b>" + esc(p.name) + "</b>";
+          else if (l.join) what = l.actor_id === uid ? "si začel piti" : "je začel piti";
           else {
             var d = DRINKS.filter(function (x) { return x.k === l.drink; })[0];
+            var target = people[l.target_id];
+            var self = target && target.user_id === l.actor_id;
             what = (l.delta > 0 ? "+1 " : "−1 ") + (d ? d.label : "") +
-              (l.target_id === l.actor_id ? "" : " za <b>" + esc(firstName(l.target_id)) + "</b>");
+              (self ? "" : " za <b>" + esc(drinkerName(l.target_id)) + "</b>");
           }
           return "<li" + (l.id === freshId ? ' class="is-new"' : "") + "><span>" + who + what + "</span><span>" + ago(l.created_at) + "</span></li>";
         }).join("") + "</ul>";
@@ -191,6 +224,12 @@
     body.innerHTML = html;
     freshId = null;
     bump = null;
+
+    var inp = body.querySelector(".bc-guest-input");
+    if (inp) {
+      inp.value = draft;
+      if (hadFocus || adding === "focus") { inp.focus(); adding = true; }
+    }
   }
 
   /* ---------- Dejanja ---------- */
@@ -198,14 +237,47 @@
   function onClick(e) {
     var b = e.target.closest("button[data-act]");
     if (!b || b.disabled) return;
-    if (b.dataset.act === "join") join(b);
-    else change(b.dataset.id, b.dataset.k, +b.dataset.d);
+    var act = b.dataset.act;
+    if (act === "join") join(b);
+    else if (act === "add") change(b.dataset.id, b.dataset.k, +b.dataset.d);
+    else if (act === "guest-open") { adding = "focus"; render(); }
+    else if (act === "guest-cancel") { adding = false; render(); }
+  }
+
+  function onSubmit(e) {
+    e.preventDefault();
+    var form = e.target.closest(".bc-guest-form");
+    if (!form) return;
+    var inp = form.querySelector(".bc-guest-input");
+    var name = inp.value.trim().replace(/\s+/g, " ");
+    if (!name) { inp.focus(); return; }
+    var lower = name.toLowerCase();
+    for (var k in people) {
+      if (isGuest(people[k]) && people[k].name.toLowerCase() === lower) { toast(name + " je že na seznamu."); return; }
+    }
+    var btn = form.querySelector(".bc-guest-save");
+    btn.disabled = true;
+    var me = uid;
+    sb().from("beer_drinkers").insert({ name: name, added_by: me })
+      .select("id, user_id, name, added_by, joined_at").single()
+      .then(function (res) {
+        if (uid !== me) return;
+        btn.disabled = false;
+        if (res.error) {
+          toast(res.error.code === "23505" ? name + " je že na seznamu." : "Ni uspelo: " + res.error.message);
+          return;
+        }
+        inp.value = "";
+        adding = false;
+        addPerson(res.data);
+      });
   }
 
   function join(btn) {
     btn.disabled = true;
     var me = uid;
-    sb().from("beer_drinkers").insert({ user_id: me }).select("user_id, joined_at").single()
+    sb().from("beer_drinkers").insert({ user_id: me, added_by: me })
+      .select("id, user_id, name, added_by, joined_at").single()
       .then(function (res) {
         if (uid !== me) return;
         if (res.error && res.error.code !== "23505") { btn.disabled = false; toast("Ni uspelo: " + res.error.message); return; }
@@ -238,14 +310,24 @@
     render();
   }
 
+  function person(row, c) {
+    return {
+      id: row.id, user_id: row.user_id, name: row.name, added_by: row.added_by, joined_at: row.joined_at,
+      c: c || { beer: 0, shot: 0, wine: 0 }
+    };
+  }
+  function joinEntry(row) {
+    return { id: "join-" + row.id, join: true, drinker: row.id, actor_id: row.added_by || row.user_id, created_at: row.joined_at };
+  }
+
   function addPerson(row) {
-    if (people[row.user_id]) return;
-    people[row.user_id] = { id: row.user_id, joined_at: row.joined_at, c: { beer: 0, shot: 0, wine: 0 } };
-    var j = { id: "join-" + row.user_id, join: true, actor_id: row.user_id, created_at: row.joined_at };
-    log.unshift(j);
-    freshId = row.user_id;
+    if (people[row.id]) return;
+    people[row.id] = person(row);
+    log.unshift(joinEntry(row));
+    freshId = row.id;
+    var need = [row.user_id, row.added_by].some(function (id) { return id && !names[id]; });
     var go = function () { render(); };
-    if (!names[row.user_id]) loadNames().then(go, go); else go();
+    if (need) loadNames().then(go, go); else go();
   }
 
   /* ---------- Podatki ---------- */
@@ -267,8 +349,8 @@
       people = {};
       var joins = [];
       (r[0].data || []).forEach(function (row) {
-        people[row.user_id] = { id: row.user_id, joined_at: row.joined_at, c: { beer: row.beer, shot: row.shot, wine: row.wine } };
-        joins.push({ id: "join-" + row.user_id, join: true, actor_id: row.user_id, created_at: row.joined_at });
+        people[row.id] = person(row, { beer: row.beer, shot: row.shot, wine: row.wine });
+        joins.push(joinEntry(row));
       });
       log = (r[1].data || []).concat(joins)
         .sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; })
@@ -325,6 +407,7 @@
     people = {};
     log = [];
     known = {};
+    adding = false;
     ready = false;
     box.hidden = true;
     box.innerHTML = "";
