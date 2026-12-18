@@ -101,7 +101,8 @@
     if (id === uid) return "Ti";
     return (names[id] || "Nekdo").split(/\s+/)[0];
   }
-  function pName(p) { return p.user_id ? userName(p.user_id) : p.name; }
+  // ime in priimek (seznam, lestvica, »za …« v zadnjih spremembah); avtor sprememb ostane »Ti« / ime
+  function pName(p) { return p.user_id ? (names[p.user_id] || "Nekdo") : p.name; }
   function drinkerName(id) { return people[id] ? pName(people[id]) : "Nekdo"; }
   function isGuest(p) { return !p.user_id; }
   function joined() {
