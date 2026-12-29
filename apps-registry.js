@@ -162,6 +162,25 @@
         "</svg>"
     },
     {
+      id: "koledar",
+      title: "Koledar",
+      subtitle: "Osebni dogodki in opravila",
+      url: "https://koledar-orpin.vercel.app/",
+      accent: "#06b6d4",
+      accent2: "#1d4ed8",
+      icon:
+        // Poln koledar z izrezano kljukico — enako kot ikona aplikacije Koledar.
+        '<svg viewBox="3 2.5 18 18" fill="currentColor">' +
+        '<defs><mask id="koledar-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">' +
+        '<rect width="24" height="24" fill="#fff"/><g fill="none" stroke="#000">' +
+        '<path d="M5.5 9.6h13" stroke-width="1"/>' +
+        '<path d="m9.2 14.2 2 2 3.8-3.8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+        "</g></mask></defs>" +
+        '<g mask="url(#koledar-cut)"><rect x="5.5" y="6" width="13" height="13" rx="2.8"/>' +
+        '<path d="M9 4.8v2.4M15 4.8v2.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></g>' +
+        "</svg>"
+    },
+    {
       id: "cekar",
       title: "Cekar",
       subtitle: "Skupni nakupovalni seznami",
