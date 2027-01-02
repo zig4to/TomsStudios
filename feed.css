@@ -157,16 +157,16 @@ body.feed-page {
 .fd-list.is-list, .fd-list.is-titles { gap: 0; }
 .is-list .fd-card, .is-titles .fd-card { padding: 14px 0 6px; border-bottom: 1px solid var(--border); }
 .is-list .fd-card-main > b, .is-titles .fd-card-main > b { margin-top: 0; }
-.is-list .fd-card:not(.is-playing) .has-pic { display: grid; grid-template-columns: minmax(0, 1fr) clamp(112px, 32%, 200px); grid-template-rows: auto 1fr; column-gap: 14px; }
-.is-list .fd-card:not(.is-playing) .has-pic > * { grid-column: 1; }
-.is-list .fd-card:not(.is-playing) .has-pic > .fd-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; border-radius: 10px; }
+.is-list .fd-card:not(.is-clip) .has-pic { display: grid; grid-template-columns: minmax(0, 1fr) clamp(112px, 32%, 200px); grid-template-rows: auto 1fr; column-gap: 14px; }
+.is-list .fd-card:not(.is-clip) .has-pic > * { grid-column: 1; }
+.is-list .fd-card:not(.is-clip) .has-pic > .fd-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; border-radius: 10px; }
 .is-list .fd-sum { -webkit-line-clamp: 2; }
 .is-big { row-gap: 30px; }
 .is-big .fd-card-main > b { font-size: 1.15rem; }
 .is-titles .fd-card { padding: 10px 0 2px; }
 .is-titles .fd-sum, .is-titles .fd-card:not(.is-playing) .fd-pic { display: none; }
 .is-titles .fd-kind-text { display: inline; }
-.is-list .is-playing .fd-card-main > b, .is-titles .is-playing .fd-card-main > b { margin-top: 10px; }
+.is-list .is-clip .fd-card-main > b, .is-titles .is-playing .fd-card-main > b { margin-top: 10px; }
 
 /* ---------- Viri ---------- */
 .fd-sources { max-width: 760px; }
@@ -185,3 +185,8 @@ body.feed-page {
 .fd-chip[aria-pressed="true"] { background: #15803d; border-color: transparent; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .fd-slide.is-live img { transition: none; } }
 .fd-tube { display: block; width: 100%; margin: 0 0 20px; }
+/* Shorts v seznamu: pokončno; klik odpre drsni pogled, zato predvajalnik ne lovi klikov */
+.is-list .is-short .fd-pic, .is-big .is-short .fd-pic { width: min(100%, 320px); margin: 0 auto; aspect-ratio: 9 / 16; }
+.is-short .fd-pic iframe { pointer-events: none; }
+.fd-meta > span { flex: 1; min-width: 0; }
+.fd-card:not(.is-playing) .fd-sound { display: none; }

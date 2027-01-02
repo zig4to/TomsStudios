@@ -190,6 +190,7 @@
     b.title = v ? "Izklopi zvok" : "Vklopi zvok";
     b.setAttribute("aria-label", b.title);
     if (playerReady) { if (v) player.unMute(); else player.mute(); }
+    if (playing) { tellClip(v ? "unMute" : "mute"); soundButton(); }
   }
   setSound(false);
 
@@ -258,6 +259,74 @@
 
   var items = [];
 
+  /* Samodejno predvajanje: igra en sam video, tisti, ki je na zaslonu (brez zvoka, dokler ga
+     uporabnik ne vklopi; brskalniki drugega ne dovolijo). Pogled Naslovi in varčevanje s podatki: samo na klik. */
+  var playing = null;      // { card, frame, hand }
+  var pickTimer = null;
+  var saver = !!(navigator.connection && navigator.connection.saveData);
+
+  function tellClip(cmd) {
+    playing.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: cmd, args: [] }), "https://www.youtube-nocookie.com");
+  }
+  function soundButton() {
+    var b = playing.card.querySelector(".fd-sound");
+    b.innerHTML = sound ? ICON.on : ICON.off;
+    b.title = sound ? "Izklopi zvok" : "Vklopi zvok";
+    b.setAttribute("aria-label", b.title);
+  }
+  // uporabnik ga je zagnal sam ali je kliknil v predvajalnik
+  function byHand() { return !!playing && (playing.hand || document.activeElement === playing.frame); }
+  function stop() {
+    if (!playing) return;
+    playing.card.classList.remove("is-playing");
+    playing.frame.remove();
+    playing = null;
+  }
+  function start(c, hand) {
+    stop();
+    var clip = c._clip, f = el("iframe");
+    f.src = "https://www.youtube-nocookie.com/embed/" + clip.id + "?autoplay=1&playsinline=1&rel=0&enablejsapi=1&mute=" + (sound ? 0 : 1) +
+      "&origin=" + encodeURIComponent(location.origin) + (clip.short ? "&controls=0&loop=1&playlist=" + clip.id : "");
+    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    f.allowFullscreen = true;
+    f.title = clip.title;
+    f.referrerPolicy = "strict-origin-when-cross-origin";
+    clip.pic.appendChild(f);
+    c.classList.add("is-playing");
+    playing = { card: c, frame: f, hand: hand };
+    soundButton();
+  }
+  // vidni delež sličice (0–1)
+  function onScreen(c, box) {
+    var r = c._clip.pic.getBoundingClientRect();
+    if (!r.height) return 0;
+    return Math.max(0, Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top)) / Math.min(r.height, box.height);
+  }
+  function pick() {
+    if (document.hidden || (view !== "vse" && view !== "video")) return;
+    var box = main.getBoundingClientRect();
+    if (playing) {
+      if (onScreen(playing.card, box) >= (byHand() ? .25 : .6)) return;
+      stop();
+    }
+    if (saver || (view === "vse" && layout === "titles")) return;
+    var best = null, bestOff = Infinity, mid = box.top + box.height / 2;
+    Array.prototype.forEach.call(document.querySelectorAll("#fdList .is-clip"), function (c) {
+      if (onScreen(c, box) < .6) return;
+      var r = c._clip.pic.getBoundingClientRect(), off = Math.abs(r.top + r.height / 2 - mid);
+      if (off < bestOff) { best = c; bestOff = off; }
+    });
+    if (best) start(best, false);
+  }
+  function pickSoon() { clearTimeout(pickTimer); pickTimer = setTimeout(pick, 200); }
+  main.addEventListener("scroll", pickSoon, { passive: true });
+  window.addEventListener("resize", pickSoon);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) pickSoon();
+    else if (byHand()) tellClip("pauseVideo");
+    else stop();
+  });
+
   function card(it) {
     var c = el("article", "fd-card");
     var url = safe(it.url);
@@ -276,21 +345,15 @@
       pic.appendChild(picture(video || short ? "https://i.ytimg.com/vi/" + it.video_id + "/hqdefault.jpg" : it.image));
       if (view === "vse" && it.kind !== "article") pic.appendChild(el("span", "fd-kind", short ? "Shorts" : "Video"));
       m.appendChild(pic);
+      if (video || short) {
+        c.classList.add("is-clip");
+        if (short) c.classList.add("is-short");
+        c._clip = { id: it.video_id, title: it.title, short: short, pic: pic };
+      }
       if (video) m.addEventListener("click", function () {
-        if (pic.querySelector("iframe")) return;
-        // naenkrat igra samo en video
-        Array.prototype.forEach.call(document.querySelectorAll("#fdList iframe"), function (f) {
-          f.closest(".fd-card").classList.remove("is-playing");
-          f.remove();
-        });
-        c.classList.add("is-playing"); // v seznamu se vrstica razširi v velik predvajalnik
-        var f = el("iframe");
-        f.src = "https://www.youtube-nocookie.com/embed/" + it.video_id + "?autoplay=1&playsinline=1&rel=0";
-        f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
-        f.allowFullscreen = true;
-        f.title = it.title;
-        f.referrerPolicy = "strict-origin-when-cross-origin";
-        pic.appendChild(f);
+        if (playing && playing.card === c) return;
+        setSound(true); // klik pomeni, da ga želi slišati
+        start(c, true);
       });
     }
     m.appendChild(el("b", "", it.title));
@@ -300,6 +363,12 @@
     var from = el("span", "", it.source + " · " + ago(it.published_at));
     if (video || short) from.insertBefore(el("span", "fd-kind-text", (short ? "Shorts" : "Video") + " · "), from.firstChild);
     meta.appendChild(from);
+    if (video || short) {
+      var snd = el("button", "fd-ic fd-sound");
+      snd.type = "button";
+      snd.addEventListener("click", function () { setSound(!sound); });
+      meta.appendChild(snd);
+    }
     var b = el("button", "fd-ic");
     b.type = "button";
     b.innerHTML = ICON.chat;
@@ -325,7 +394,9 @@
     b.addEventListener("click", function () {
       layout = l[0];
       try { localStorage.setItem("feed-layout", layout); } catch (e) {}
+      stop();
       applyLayout(true);
+      pickSoon();
     });
     $("fdLayout").appendChild(b);
   });
@@ -352,8 +423,9 @@
   }
   function renderList(add) {
     var box = $("fdList");
-    if (!add) box.innerHTML = "";
+    if (!add) { stop(); box.innerHTML = ""; }
     (add || items).forEach(function (it) { box.appendChild(card(it)); });
+    pickSoon();
   }
   function loadList(kind) {
     var t = ++token;
@@ -697,7 +769,8 @@
       if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
     pause();
-    $("fdList").innerHTML = ""; // ustavi tudi vgrajen video
+    stop();
+    $("fdList").innerHTML = "";
     $("fdShorts").hidden = $("fdListView").hidden = $("fdSources").hidden = true;
     main.classList.remove("is-shorts");
     main.scrollTop = 0;
@@ -740,7 +813,7 @@
       if (!Object.keys(subs).length || stale) return;
       invoke({ action: "refresh" }).then(function (r) {
         if (!r.checked) return;
-        if ((view === "vse" || view === "video" || view === "article") && main.scrollTop < 40 && !document.querySelector("#fdList iframe")) return view === "vse" ? loadMixed() : loadList(view);
+        if ((view === "vse" || view === "video" || view === "article") && main.scrollTop < 40 && !byHand()) return view === "vse" ? loadMixed() : loadList(view);
         if (view === "shorts" && !shorts.length) open("shorts");
       }).catch(function () {});
     });
