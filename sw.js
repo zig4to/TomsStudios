@@ -1,7 +1,7 @@
 /* Service worker — omogoča namestitev in delovanje brez povezave.
    Ob spremembi datotek povečaj VERZIJO, da se predpomnilnik osveži. */
 
-const VERZIJA = "v172";
+const VERZIJA = "v173";
 const CACHE = "ptomsetu-" + VERZIJA;
 
 const LUPINA = [

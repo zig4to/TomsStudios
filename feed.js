@@ -124,23 +124,61 @@
       .concat(turns(items.filter(function (i) { return was[i.video_id]; })));
   }
 
+  /* Dva predvajalnika: sprednji igra, zadnji ima naslednji Short že naložen in ustavljen na
+     začetku. Ob potegu se zamenjata, zato video steče brez čakanja. player/playerReady = sprednji. */
+  var slots = [];
+  var front = null;
+
+  function back() { return slots[0] === front ? slots[1] : slots[0]; }
   function makePlayer() {
-    if (player || !window.YT || !window.YT.Player) return;
-    player = new window.YT.Player("fdPlayer", {
-      host: "https://www.youtube-nocookie.com",
-      playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, fs: 0, disablekb: 1, iv_load_policy: 3, origin: location.origin },
-      events: {
-        onReady: function () { playerReady = true; if (view === "shorts" && at >= 0) play(); },
-        onStateChange: function (e) {
-          if (e.data === 1) {
-            if (view !== "shorts") { player.pauseVideo(); return; }
-            live(true);
-          }
-          if (e.data === 0) { player.seekTo(0); player.playVideo(); } // ponavljaj
-        },
-        onError: function () { failed(); }
-      }
+    if (slots.length || !window.YT || !window.YT.Player) return;
+    slots = [0, 1].map(function () {
+      var s = { box: el("div"), ready: false, id: null };
+      var target = el("div");
+      s.box.appendChild(target);
+      $("fdPlayer").appendChild(s.box);
+      s.p = new window.YT.Player(target, {
+        host: "https://www.youtube-nocookie.com",
+        playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, fs: 0, disablekb: 1, iv_load_policy: 3, origin: location.origin },
+        events: {
+          onReady: function () {
+            s.ready = true;
+            if (s !== front) { if (playerReady && player.getPlayerState() === 1) preload(); return; }
+            playerReady = true;
+            if (view === "shorts" && at >= 0) play();
+          },
+          onStateChange: function (e) { changed(s, e.data); },
+          onError: function () { if (s === front) failed(); else s.id = null; }
+        }
+      });
+      return s;
     });
+    bringUp(slots[0]);
+  }
+  function bringUp(s) {
+    front = s;
+    player = s.p;
+    playerReady = s.ready;
+    slots.forEach(function (x) { x.box.classList.toggle("is-front", x === s); });
+  }
+  function changed(s, state) {
+    if (s !== front) { // prednalaganje: ko steče, je naložen → ustavi na začetku
+      if (state === 1) { s.p.pauseVideo(); s.p.seekTo(0, true); }
+      return;
+    }
+    if (state === 1) {
+      if (view !== "shorts") { player.pauseVideo(); return; }
+      live(true);
+      preload(); // šele zdaj, da naslednji ne upočasni trenutnega
+    }
+    if (state === 0) { player.seekTo(0); player.playVideo(); } // ponavljaj
+  }
+  function preload() {
+    var s = back(), next = shorts[at + 1];
+    if (!s.ready || !next || s.id === next.video_id || saver) return;
+    s.id = next.video_id;
+    s.p.mute();
+    s.p.loadVideoById(next.video_id);
   }
   function loadApi() {
     if (window.YT && window.YT.Player) { makePlayer(); return; }
@@ -165,8 +203,11 @@
   function play() {
     var it = shorts[at];
     if (!it || !playerReady) return;
+    var s = back(), loaded = s.ready && s.id === it.video_id;
+    if (loaded) { player.pauseVideo(); bringUp(s); }
     if (sound) player.unMute(); else player.mute();
-    player.loadVideoById(it.video_id);
+    if (loaded) player.playVideo();
+    else { front.id = it.video_id; player.loadVideoById(it.video_id); }
     seen = seen.filter(function (v) { return v !== it.video_id; }).concat(it.video_id).slice(-600);
     try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
   }
