@@ -28,14 +28,15 @@
     <a class="fd-back" href="./" aria-label="Nazaj na ploščo" title="Plošča">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
     </a>
-    <nav class="fd-tabs" aria-label="Feed">
-      <a href="#vse" data-view="vse">Vse</a>
-      <a href="#shorts" data-view="shorts">Shorts</a>
-      <a href="#video" data-view="video">Videi</a>
-      <a href="#article" data-view="article">Članki</a>
-      <a href="#viri" data-view="viri">Viri</a>
-    </nav>
+    <strong class="fd-brand"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg></i>Feed</strong>
   </header>
+  <nav class="fd-tabs" aria-label="Feed">
+      <a href="#vse" data-view="vse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 4h7"/><path d="M14 9h7"/><path d="M14 15h7"/><path d="M14 20h7"/></svg>Vse</a>
+      <a href="#shorts" data-view="shorts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>Shorts</a>
+      <a href="#video" data-view="video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>Videi</a>
+      <a href="#article" data-view="article"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect x="10" y="6" width="8" height="4" rx="1"/></svg>Članki</a>
+      <a href="#viri" data-view="viri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12H3"/><path d="M16 6H3"/><path d="M16 18H3"/><path d="M18 9v6"/><path d="M21 12h-6"/></svg>Viri</a>
+  </nav>
 
   <main class="fd-main" id="fdMain">
     <p class="fd-note" id="fdNote" role="status">Nalagam …</p>
@@ -58,8 +59,8 @@
     <!-- Videi in članki -->
     <section id="fdListView" hidden>
       <div class="fd-top">
-        <div class="fd-filter" id="fdLayout" role="group" aria-label="Pogled" hidden></div>
-        <button type="button" class="fd-chip" id="fdRandom" aria-pressed="false" hidden>Pokaži tudi naključno</button>
+        <div class="fd-seg" id="fdLayout" role="group" aria-label="Pogled" hidden></div>
+        <button type="button" class="fd-chip" id="fdRandom" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg><span id="fdRandomText">Pokaži tudi naključno</span></button>
       </div>
       <div class="fd-filter" id="fdFilter"></div>
       <div class="fd-list" id="fdList"></div>
@@ -73,6 +74,7 @@
         <form class="fd-add" id="fdAdd">
           <label for="fdInput">Poišči ali dodaj vir</label>
           <div class="fd-add-row">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <input id="fdInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ime strani, kanala ali povezava" required maxlength="500" />
             <button type="submit" class="fd-btn is-main" id="fdAddBtn" hidden>Dodaj</button>
           </div>

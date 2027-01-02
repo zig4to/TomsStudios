@@ -578,8 +578,13 @@
     c.appendChild(m);
     if (it.why) c.appendChild(whyRow(it));
     var meta = el("div", "fd-meta");
-    var from = el("span", "", it.source + " · " + ago(it.published_at));
-    if (video || short) from.insertBefore(el("span", "fd-kind-text", (short ? "Shorts" : "Video") + " · "), from.firstChild);
+    var src = sources.filter(function (s) { return s.id === it.source_id; })[0];
+    meta.appendChild(faceOf(it.source, it.face || (src && src.image)));
+    var from = el("span"), when = el("small");
+    from.appendChild(el("b", "", it.source));
+    if (video || short) when.appendChild(el("span", "fd-kind-text", (short ? "Shorts" : "Video") + " · "));
+    when.appendChild(document.createTextNode(ago(it.published_at)));
+    from.appendChild(when);
     meta.appendChild(from);
     if (video || short) {
       var snd = el("button", "fd-ic fd-sound");
@@ -614,14 +619,22 @@
   }
 
   /* Pogledi zavihka Vse: isti vnosi, drugačen slog (feed.css, .fd-list.is-*) */
-  var LAYOUTS = [["list", "Seznam"], ["big", "Veliko"], ["grid", "Kartice"], ["titles", "Naslovi"]];
+  var LAYOUTS = [
+    ["list", "Seznam", '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>'],
+    ["big", "Veliko", '<rect x="3" y="4" width="18" height="16" rx="2"/>'],
+    ["grid", "Kartice", '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>'],
+    ["titles", "Naslovi", '<path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/>']
+  ];
   var layout = "list";
   try {
     var saved = localStorage.getItem("feed-layout");
     if (LAYOUTS.some(function (l) { return l[0] === saved; })) layout = saved;
   } catch (e) {}
   LAYOUTS.forEach(function (l) {
-    var b = el("button", "", l[1]);
+    var b = el("button");
+    b.innerHTML = ic(l[2]);
+    b.title = l[1];
+    b.setAttribute("aria-label", l[1]);
     b.type = "button";
     b.dataset.layout = l[0];
     b.addEventListener("click", function () {
@@ -670,6 +683,22 @@
       if (++listed % TIP_EVERY === 0 && tipsOn()) box.appendChild(tip());
     });
     pickSoon();
+  }
+  // ogrodje kartic, dokler ni podatkov (Shorts imajo svoj zaslon)
+  function skeleton(v) {
+    if (v === "shorts" || v === "viri" || !hasSubs(v)) return;
+    $("fdFilter").hidden = $("fdMore").hidden = true;
+    applyLayout(v === "vse");
+    var box = $("fdList");
+    box.innerHTML = "";
+    for (var n = 0; n < 6; n++) {
+      var s = el("div", "fd-skel");
+      s.setAttribute("aria-hidden", "true");
+      for (var k = 0; k < 3; k++) s.appendChild(el("i"));
+      box.appendChild(s);
+    }
+    $("fdListView").hidden = false;
+    say("");
   }
   function loadList(kind) {
     var t = ++token;
@@ -752,11 +781,12 @@
         tr.done = true;
         return;
       }
-      batch.forEach(function (p) { why[p.channel] = p.note; });
+      var face = {};
+      batch.forEach(function (p) { why[p.channel] = p.note; face[p.channel] = p.image; });
       return sb.functions.invoke("feed-explore", { body: { channels: Object.keys(why) } }).then(function (r) {
         if (r.error) throw r.error;
         var l = r.data.items.sort(function (a, b) { return a.published_at < b.published_at ? 1 : -1; });
-        l.forEach(function (it) { it.why = why[it.source_id]; });
+        l.forEach(function (it) { it.why = why[it.source_id]; it.face = face[it.source_id]; });
         tr.items = tr.items.concat(rankClips(l));
         tr.done = !q.length;
         if (!l.length && q.length) return walk(tr);
@@ -808,10 +838,10 @@
     try { localStorage.setItem("feed-random", random ? "1" : "0"); } catch (e) {}
     b.setAttribute("aria-pressed", String(random));
     b.disabled = true;
-    if (random) { patience = 12000; b.textContent = "Nalagam …"; } // ob vklopu počakaj, da se učinek vidi
+    if (random) { patience = 12000; $("fdRandomText").textContent = "Nalagam …"; } // ob vklopu počakaj, da se učinek vidi
     loadMixed().catch(function () { toast("Feeda ni mogoče naložiti."); }).then(function () {
       b.disabled = false;
-      b.textContent = "Pokaži tudi naključno";
+      $("fdRandomText").textContent = "Pokaži tudi naključno";
     });
   });
 
@@ -892,12 +922,16 @@
     btn.setAttribute("aria-label", s.title + ": " + (KIND[s.kind] || "članki"));
   }
 
-  function rowBase(title, sub, image) {
-    var li = el("li");
-    var face = el("i", "fd-face", title.trim().charAt(0).toUpperCase()); // črka, če slike ni
+  // okrogla slika vira; črka, če slike ni
+  function faceOf(title, image) {
+    var face = el("i", "fd-face", title.trim().charAt(0).toUpperCase());
     face.setAttribute("aria-hidden", "true");
     if (safe(image)) face.appendChild(picture(image));
-    li.appendChild(face);
+    return face;
+  }
+  function rowBase(title, sub, image) {
+    var li = el("li");
+    li.appendChild(faceOf(title, image));
     var name = el("span", "", title);
     name.appendChild(el("small", "", sub));
     li.appendChild(name);
@@ -1394,6 +1428,7 @@
     }
     if (!hasSubs(v) && !(v === "shorts" && startShort)) { say(EMPTY[v], true); return; }
     say("Nalagam …");
+    skeleton(v);
     // na novo naročene vire je treba najprej prebrati
     var first = stale ? invoke({ action: "refresh" }).then(function () { stale = false; }, function () {}) : Promise.resolve();
     first.then(function () {
@@ -1402,7 +1437,7 @@
       if (v === "vse") return loadMixed();
       renderFilter(v);
       return loadList(v);
-    }).catch(function () { if (view === v) say("Feeda ni mogoče naložiti. Preveri povezavo in osveži stran."); });
+    }).catch(function () { if (view !== v) return; $("fdListView").hidden = true; say("Feeda ni mogoče naložiti. Preveri povezavo in osveži stran."); });
   }
 
   function fromHash() {
@@ -1556,9 +1591,9 @@
     if (!s) { location.replace("./"); return; }
     uid = s.user.id;
     return loadSources().then(function () {
-      if (fromHash() === "viri") open("viri");
+      if (fromHash() === "viri") open("viri"); else skeleton(fromHash());
       sync(function () { if (!view) open(fromHash()); });
     });
-  }).catch(function () { say("Feeda ni mogoče naložiti. Preveri povezavo in osveži stran."); });
+  }).catch(function () { $("fdListView").hidden = true; say("Feeda ni mogoče naložiti. Preveri povezavo in osveži stran."); });
   sb.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT") location.replace("./"); });
 })();
