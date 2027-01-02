@@ -9,7 +9,7 @@
 
   var S = window.SERI;
   var box = document.getElementById("beerCounter");
-  if (!S || !box) return;
+  if (!S || !box || !window.HUB_ADDONS) return;
 
   var COLLAPSE_KEY = "beer-counter-collapsed";
   var LOG_KEY = "beer-counter-log-open";     // »Zadnje spremembe«: privzeto strnjeno
@@ -528,102 +528,10 @@
     box.innerHTML = "";
   }
 
-  /* ---------- Nastavitve → Dodatki: prikaz na domači strani ---------- */
-
-  var SETTING = "beer_counter";
-  var SHOWN_KEY = "beer-counter-shown"; // zadnje znano stanje, da se ob osvežitvi izriše takoj
-  var addonsBtn = document.getElementById("addonsBtn");
-  var addonsPanel = document.getElementById("addonsPanel");
-  var beerToggle = document.getElementById("beerToggle");
-  var session = null;
-  var settingChannel = null;
-  var enabled = null;    // null: nastavitev še ni prebrana
-  var saving = false;
-
-  function setEnabled(v) {
-    enabled = v;
-    if (beerToggle) beerToggle.setAttribute("aria-checked", String(v));
-    try { localStorage.setItem(SHOWN_KEY, v ? "1" : "0"); } catch (e) {}
-    if (v) start(session); else stop();
-  }
-
-  function readSetting() {
-    if (!session || saving) return;
-    var s = session;
-    sb().from("hub_settings").select("enabled").eq("key", SETTING).maybeSingle().then(function (r) {
-      if (session !== s || saving) return;
-      // napaka: obdrži zadnje znano stanje
-      if (!r.error) setEnabled(!r.data || r.data.enabled);
-    }, function () {});
-  }
-
-  function signIn(s) {
-    if (!s || !s.user || !window.sb) return;
-    if (session && session.user.id === s.user.id) return;
-    signOut();
-    session = s;
-    showAddons(window.PTOMSETU_ACCESS);
-    var shown = false;
-    try { shown = localStorage.getItem(SHOWN_KEY) === "1"; } catch (e) {}
-    if (shown) start(session);
-    readSetting();
-    settingChannel = sb().channel("hub-settings-" + s.user.id)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "hub_settings", filter: "key=eq." + SETTING }, function (pl) {
-        if (pl.new && !saving) setEnabled(pl.new.enabled);
-      })
-      .subscribe();
-  }
-
-  function signOut() {
-    if (settingChannel && window.sb) window.sb.removeChannel(settingChannel);
-    settingChannel = null;
-    session = null;
-    enabled = null;
-    showAddons(null);
-    stop();
-  }
-
-  // Samo za admina; prava zaščita je pravilo RLS na hub_settings.
-  function showAddons(a) {
-    if (!addonsBtn || !addonsPanel) return;
-    addonsBtn.hidden = !(a && a.is_admin && !a.blocked);
-    if (addonsBtn.hidden) {
-      addonsPanel.hidden = true;
-      addonsBtn.setAttribute("aria-expanded", "false");
-    }
-  }
-
-  if (addonsBtn && addonsPanel && beerToggle) {
-    addonsBtn.addEventListener("click", function () {
-      addonsPanel.hidden = !addonsPanel.hidden;
-      addonsBtn.setAttribute("aria-expanded", String(!addonsPanel.hidden));
-    });
-    beerToggle.addEventListener("click", function () {
-      if (saving || enabled === null || !session) return;
-      var s = session;
-      var before = enabled;
-      saving = true;
-      setEnabled(!before);
-      sb().from("hub_settings").update({ enabled: !before, updated_at: new Date().toISOString() })
-        .eq("key", SETTING).select("key")
-        .then(function (r) { return !r.error && r.data.length === 1; }, function () { return false; })
-        .then(function (ok) {
-          saving = false;
-          if (ok || session !== s) return;
-          setEnabled(before);
-          toast("Nastavitve ni bilo mogoče shraniti.");
-        });
-    });
-  }
-
-  function refresh() { reload(); readSetting(); }
-  window.addEventListener("pageshow", function (e) { if (e.persisted) refresh(); });
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) reload(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) reload(); });
   setInterval(function () { if (ready && !document.hidden) render(); }, 60000); // „5 min“ → „6 min“
 
-  document.addEventListener("ptomsetu:signed-in", function (e) { signIn(e.detail && e.detail.session); });
-  document.addEventListener("ptomsetu:signed-out", signOut);
-  document.addEventListener("ptomsetu:access", function (e) { showAddons(e.detail); });
-  if (window.PTOMSETU_SESSION) signIn(window.PTOMSETU_SESSION);
-  showAddons(window.PTOMSETU_SESSION ? window.PTOMSETU_ACCESS : null);
+  // prijavo, odjavo in stikalo v Dodatkih spremlja addons.js
+  window.HUB_ADDONS.register("beer_counter", "beerToggle", { on: start, off: stop });
 })();

@@ -1,7 +1,7 @@
 /* Service worker — omogoča namestitev in delovanje brez povezave.
    Ob spremembi datotek povečaj VERZIJO, da se predpomnilnik osveži. */
 
-const VERZIJA = "v155";
+const VERZIJA = "v156";
 const CACHE = "ptomsetu-" + VERZIJA;
 
 const LUPINA = [
@@ -26,7 +26,12 @@ const LUPINA = [
   "./chat.js",
   "./chat.css",
   "./chat-mini.js",
+  "./addons.js",
   "./beer-counter.js",
+  "./feed-card.js",
+  "./feed.html",
+  "./feed.js",
+  "./feed.css",
   "./hub-back.js",
   "./push.js",
   "./games.js",

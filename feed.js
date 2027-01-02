@@ -1,0 +1,501 @@
+/* Feed (feed.html): Shorts, videi in članki iz virov, ki si jih izbere uporabnik.
+   Podatki: feed_list(), feed_sources, feed_subs (supabase/021_feed.sql);
+   vire bere Edge Function `feed`. */
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var main = $("fdMain"), note = $("fdNote"), rail = $("fdRail");
+  if (!window.SUPABASE_URL || !window.supabase) { note.textContent = "Ni povezave. Poskusi znova, ko boš na spletu."; return; }
+  var sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+
+  var VIEWS = ["shorts", "video", "article", "viri"];
+  var PAGE = 30;
+  var EMPTY = { shorts: "Nimaš še kanalov s Shortsi.", video: "Nimaš še kanalov z videi.", article: "Nimaš še virov člankov." };
+  var uid = null;
+  var view = null;
+  var token = 0;           // zavrže odgovore prejšnjega pogleda
+  var sources = [];
+  var subs = {};           // source_id → true
+  var filter = null;       // izbrani vir v seznamu
+  var category = null;     // izbrana zvrst med viri
+  var stale = false;       // dodani viri, ki še niso prebrani
+
+  function ic(p) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + "</svg>"; }
+  var SPEAKER = '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/>';
+  var ICON = {
+    on: ic(SPEAKER + '<path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/>'),
+    off: ic(SPEAKER + '<path d="m22 9-6 6"/><path d="m16 9 6 6"/>'),
+    chat: ic('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>'),
+    open: ic('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')
+  };
+  $("fdShare").innerHTML = ICON.chat;
+  $("fdOpen").innerHTML = ICON.open;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function safe(url) { return /^https?:\/\//i.test(url || "") ? url : null; }
+  function picture(src) {
+    var img = el("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.onerror = function () { img.remove(); };
+    img.src = src;
+    return img;
+  }
+  function ago(iso) {
+    var s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+    if (s < 3600) return Math.max(1, Math.floor(s / 60)) + " min";
+    if (s < 86400) return Math.floor(s / 3600) + " h";
+    var d = new Date(iso);
+    return d.getDate() + ". " + (d.getMonth() + 1) + ". " + (d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear());
+  }
+  function toast(text) {
+    var t = document.querySelector(".toast");
+    if (!t) { t = el("div", "toast"); document.body.appendChild(t); }
+    t.textContent = text;
+    t.classList.add("is-visible");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.classList.remove("is-visible"); }, 2600);
+  }
+  function say(text, toSources) {
+    note.textContent = text || "";
+    note.hidden = !text;
+    if (!toSources) return;
+    note.appendChild(el("br"));
+    var a = el("a", "", "Izberi vire");
+    a.href = "#viri";
+    note.appendChild(a);
+  }
+
+  function share(it) {
+    if (!it || !confirm("Pošljem vsem v klepet?\n\n" + it.title)) return;
+    sb.from("chat_messages").insert({ body: it.title + "\n" + it.url }).then(function (r) {
+      toast(r.error ? "Pošiljanje ni uspelo." : "Poslano v klepet.");
+    }, function () { toast("Pošiljanje ni uspelo."); });
+  }
+
+  function invoke(body) {
+    return sb.functions.invoke("feed", { body: body }).then(function (r) {
+      if (r.error) throw r.error;
+      return r.data || {};
+    });
+  }
+  function list(kind, source, before, limit) {
+    return sb.rpc("feed_list", { p_kind: kind, p_source: source, p_before: before, p_limit: limit }).then(function (r) {
+      if (r.error) throw r.error;
+      return r.data || [];
+    });
+  }
+  function hasSubs(kind) { return sources.some(function (s) { return s.kind === kind && subs[s.id]; }); }
+
+  /* ---------- Shorts ---------- */
+
+  var SEEN_KEY = "feed-seen";
+  var seen = [];
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY)) || []; } catch (e) {}
+  var shorts = [];
+  var at = -1;
+  var player = null, playerReady = false;
+  var sound = false;
+  var settle = null;
+
+  // neogledani najprej, znotraj tega po en iz vsakega vira po vrsti
+  function mix(items) {
+    var was = {};
+    seen.forEach(function (v) { was[v] = true; });
+    function turns(l) {
+      var by = {}, order = [], out = [];
+      l.forEach(function (it) {
+        if (!by[it.source_id]) { by[it.source_id] = []; order.push(it.source_id); }
+        by[it.source_id].push(it);
+      });
+      while (out.length < l.length) order.forEach(function (k) { if (by[k].length) out.push(by[k].shift()); });
+      return out;
+    }
+    return turns(items.filter(function (i) { return !was[i.video_id]; }))
+      .concat(turns(items.filter(function (i) { return was[i.video_id]; })));
+  }
+
+  function makePlayer() {
+    if (player || !window.YT || !window.YT.Player) return;
+    player = new window.YT.Player("fdPlayer", {
+      host: "https://www.youtube-nocookie.com",
+      playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, fs: 0, disablekb: 1, iv_load_policy: 3, origin: location.origin },
+      events: {
+        onReady: function () { playerReady = true; if (view === "shorts" && at >= 0) play(); },
+        onStateChange: function (e) {
+          if (e.data === 1) {
+            if (view !== "shorts") { player.pauseVideo(); return; }
+            live(true);
+          }
+          if (e.data === 0) { player.seekTo(0); player.playVideo(); } // ponavljaj
+        },
+        onError: function () { failed(); }
+      }
+    });
+  }
+  function loadApi() {
+    if (window.YT && window.YT.Player) { makePlayer(); return; }
+    if (loadApi.done) return;
+    loadApi.done = true;
+    window.onYouTubeIframeAPIReady = makePlayer;
+    var s = el("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = function () { loadApi.done = false; toast("YouTube predvajalnika ni mogoče naložiti."); };
+    document.head.appendChild(s);
+  }
+
+  function live(on) {
+    Array.prototype.forEach.call(rail.children, function (s, i) { s.classList.toggle("is-live", on && i === at); });
+  }
+  function failed() {
+    var s = rail.children[at];
+    if (!s) return;
+    live(false);
+    if (!s.querySelector("p")) s.appendChild(el("p", "", "Tega videa ni mogoče predvajati tukaj. Odpri ga v YouTube ali podrsaj naprej."));
+  }
+  function play() {
+    var it = shorts[at];
+    if (!it || !playerReady) return;
+    if (sound) player.unMute(); else player.mute();
+    player.loadVideoById(it.video_id);
+    seen = seen.filter(function (v) { return v !== it.video_id; }).concat(it.video_id).slice(-600);
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
+  }
+  function pause() { if (playerReady) player.pauseVideo(); }
+
+  function show(i) {
+    if (i === at || !shorts[i]) return;
+    at = i;
+    var it = shorts[i];
+    live(false);
+    $("fdTitle").textContent = it.title;
+    $("fdSource").textContent = it.source + " · " + ago(it.published_at);
+    $("fdOpen").href = safe(it.url) || "https://www.youtube.com/";
+    play();
+  }
+  function setSound(v) {
+    sound = v;
+    var b = $("fdSound");
+    b.innerHTML = v ? ICON.on : ICON.off;
+    b.setAttribute("aria-pressed", String(v));
+    b.title = v ? "Izklopi zvok" : "Vklopi zvok";
+    b.setAttribute("aria-label", b.title);
+    if (playerReady) { if (v) player.unMute(); else player.mute(); }
+  }
+  setSound(false);
+
+  function go(i) {
+    i = Math.max(0, Math.min(shorts.length - 1, i));
+    rail.scrollTo({ top: i * rail.clientHeight, behavior: "smooth" });
+  }
+  rail.addEventListener("scroll", function () {
+    live(false);
+    clearTimeout(settle);
+    settle = setTimeout(function () {
+      if (view !== "shorts" || !rail.clientHeight) return;
+      var i = Math.round(rail.scrollTop / rail.clientHeight);
+      if (i !== at) show(i);
+      else if (playerReady && player.getPlayerState() === 1) live(true);
+    }, 110);
+  });
+  rail.addEventListener("click", function () {
+    if (!playerReady) return;
+    if (player.getPlayerState() !== 1) player.playVideo();
+    else if (!sound) setSound(true); // prvi tap vklopi zvok, naslednji ustavi
+    else player.pauseVideo();
+  });
+  window.addEventListener("resize", function () {
+    if (view === "shorts" && at >= 0) rail.scrollTop = at * rail.clientHeight;
+  });
+  document.addEventListener("keydown", function (e) {
+    if (view !== "shorts" || !shorts.length || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest && e.target.closest("button, a") && (e.key === " " || e.key === "Enter")) return;
+    if (e.key === "ArrowDown" || e.key === "PageDown") go(at + 1);
+    else if (e.key === "ArrowUp" || e.key === "PageUp") go(at - 1);
+    else if (e.key === "m") setSound(!sound);
+    else if (e.key === " " && playerReady) { if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); }
+    else return;
+    e.preventDefault();
+  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); });
+  $("fdSound").addEventListener("click", function () { setSound(!sound); });
+  $("fdShare").addEventListener("click", function () { share(shorts[at]); });
+
+  function renderShorts(items) {
+    shorts = mix(items.filter(function (i) { return /^[\w-]{11}$/.test(i.video_id || ""); }));
+    rail.innerHTML = "";
+    at = -1;
+    shorts.forEach(function (it) {
+      var s = el("div", "fd-slide");
+      s.appendChild(picture("https://i.ytimg.com/vi/" + it.video_id + "/hqdefault.jpg"));
+      rail.appendChild(s);
+    });
+    $("fdShorts").hidden = !shorts.length;
+    main.classList.toggle("is-shorts", !!shorts.length);
+    if (!shorts.length) { say("Shortsov še ni. Poskusi znova čez nekaj minut."); return; }
+    say("");
+    rail.scrollTop = 0;
+    loadApi();
+    makePlayer();
+    show(0);
+  }
+
+  /* ---------- Videi in članki ---------- */
+
+  var items = [];
+
+  function card(it) {
+    var c = el("article", "fd-card");
+    var url = safe(it.url);
+    var video = it.kind === "video" && /^[\w-]{11}$/.test(it.video_id || "");
+    var m = el(video ? "button" : "a", "fd-card-main");
+    if (video) m.type = "button";
+    else if (url) { m.href = url; m.target = "_blank"; m.rel = "noopener noreferrer"; }
+    if (it.image || video) {
+      var pic = el("span", "fd-pic");
+      pic.appendChild(picture(video ? "https://i.ytimg.com/vi/" + it.video_id + "/hqdefault.jpg" : it.image));
+      m.appendChild(pic);
+      if (video) m.addEventListener("click", function () {
+        if (pic.querySelector("iframe")) return;
+        // naenkrat igra samo en video
+        Array.prototype.forEach.call(document.querySelectorAll("#fdList iframe"), function (f) { f.remove(); });
+        var f = el("iframe");
+        f.src = "https://www.youtube-nocookie.com/embed/" + it.video_id + "?autoplay=1&playsinline=1&rel=0";
+        f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+        f.allowFullscreen = true;
+        f.title = it.title;
+        f.referrerPolicy = "strict-origin-when-cross-origin";
+        pic.appendChild(f);
+      });
+    }
+    m.appendChild(el("b", "", it.title));
+    if (!video && it.summary) m.appendChild(el("span", "fd-sum", it.summary));
+    c.appendChild(m);
+    var meta = el("div", "fd-meta");
+    meta.appendChild(el("span", "", it.source + " · " + ago(it.published_at)));
+    var b = el("button", "fd-ic");
+    b.type = "button";
+    b.innerHTML = ICON.chat;
+    b.title = "Pošlji v klepet";
+    b.setAttribute("aria-label", "Pošlji v klepet: " + it.title);
+    b.addEventListener("click", function () { share(it); });
+    meta.appendChild(b);
+    c.appendChild(meta);
+    return c;
+  }
+
+  function renderFilter(kind) {
+    var box = $("fdFilter");
+    box.innerHTML = "";
+    var mine = sources.filter(function (s) { return s.kind === kind && subs[s.id]; });
+    box.hidden = mine.length < 2;
+    [{ id: null, title: "Vse" }].concat(mine).forEach(function (s) {
+      var b = el("button", "", s.title);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(filter === s.id));
+      b.addEventListener("click", function () { filter = s.id; renderFilter(kind); loadList(kind); });
+      box.appendChild(b);
+    });
+  }
+  function renderList(add) {
+    var box = $("fdList");
+    if (!add) box.innerHTML = "";
+    (add || items).forEach(function (it) { box.appendChild(card(it)); });
+  }
+  function loadList(kind) {
+    var t = ++token;
+    return list(kind, filter, null, PAGE).then(function (r) {
+      if (t !== token) return;
+      items = r;
+      $("fdListView").hidden = false;
+      $("fdMore").hidden = r.length < PAGE;
+      renderList();
+      say(r.length ? "" : "Tu še ni ničesar. Poskusi znova čez nekaj minut.");
+    });
+  }
+  $("fdMore").addEventListener("click", function () {
+    var t = token, b = this, last = items[items.length - 1];
+    if (!last) return;
+    b.disabled = true;
+    list(view, filter, last.published_at, PAGE).then(function (r) {
+      if (t !== token) return;
+      items = items.concat(r);
+      b.hidden = r.length < PAGE;
+      renderList(r);
+    }).catch(function () { toast("Starejših ni mogoče naložiti."); }).then(function () { b.disabled = false; });
+  });
+
+  /* ---------- Viri ---------- */
+
+  var KIND = { shorts: "Shorts", video: "Videi" };
+
+  function loadSources() {
+    return Promise.all([
+      sb.from("feed_sources").select("id, kind, title, category, channel_id, featured, feed_url").order("title"),
+      sb.from("feed_subs").select("source_id")
+    ]).then(function (r) {
+      if (r[0].error) throw r[0].error;
+      if (r[1].error) throw r[1].error;
+      sources = r[0].data;
+      subs = {};
+      r[1].data.forEach(function (s) { subs[s.source_id] = true; });
+    });
+  }
+
+  function toggleSub(s, btn) {
+    var want = !subs[s.id];
+    btn.disabled = true;
+    var q = want ? sb.from("feed_subs").insert({ source_id: s.id })
+      : sb.from("feed_subs").delete().eq("source_id", s.id).eq("user_id", uid);
+    q.then(function (r) { return !r.error; }, function () { return false; }).then(function (ok) {
+      btn.disabled = false;
+      if (!ok) { toast("Spremembe ni bilo mogoče shraniti."); return; }
+      if (want) { subs[s.id] = true; stale = true; } else delete subs[s.id];
+      chip(s, btn);
+    });
+  }
+  function chip(s, btn) {
+    var on = !!subs[s.id];
+    btn.textContent = KIND[s.kind] || (on ? "Naročeno" : "Naroči");
+    btn.setAttribute("aria-pressed", String(on));
+    btn.setAttribute("aria-label", s.title + ": " + (KIND[s.kind] || "članki"));
+  }
+
+  function renderSources() {
+    var groups = {}, names = [];
+    sources.forEach(function (s) {
+      var c = s.featured ? s.category : "Moji dodani viri";
+      if (!groups[c]) { groups[c] = {}; names.push(c); }
+      var k = s.channel_id || s.id;
+      (groups[c][k] = groups[c][k] || []).push(s);
+    });
+    names.sort(function (a, b) {
+      return (b === "Moji dodani viri") - (a === "Moji dodani viri") || a.localeCompare(b, "sl");
+    });
+    if (names.indexOf(category) < 0) category = null;
+
+    var cats = $("fdCats");
+    cats.innerHTML = "";
+    [null].concat(names).forEach(function (n) {
+      var b = el("button", "", n || "Vse");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(category === n));
+      b.addEventListener("click", function () { category = n; renderSources(); });
+      cats.appendChild(b);
+    });
+
+    var box = $("fdCatalog");
+    box.innerHTML = "";
+    names.forEach(function (n) {
+      if (category && category !== n) return;
+      box.appendChild(el("h2", "fd-cat", n));
+      var ul = el("ul", "fd-rows");
+      Object.keys(groups[n]).forEach(function (k) {
+        var l = groups[n][k].sort(function (a, b) { return a.kind < b.kind ? -1 : 1; });
+        var li = el("li");
+        var name = el("span", "", l[0].title);
+        var host = "YouTube";
+        if (!l[0].channel_id) { try { host = new URL(l[0].feed_url).hostname.replace(/^(www|img|feeds)\./, ""); } catch (e) { host = ""; } }
+        name.appendChild(el("small", "", host));
+        li.appendChild(name);
+        var tools = el("div");
+        l.forEach(function (s) {
+          var b = el("button", "fd-chip");
+          b.type = "button";
+          chip(s, b);
+          b.addEventListener("click", function () { toggleSub(s, b); });
+          tools.appendChild(b);
+        });
+        li.appendChild(tools);
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    });
+  }
+
+  $("fdAdd").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var input = $("fdInput"), msg = $("fdAddMsg"), b = this.querySelector("button");
+    var value = input.value.trim();
+    if (!value || b.disabled) return;
+    b.disabled = true;
+    msg.classList.remove("is-error");
+    msg.textContent = "Iščem vir …";
+    invoke({ action: "add", input: value }).then(function (r) {
+      if (r.error) { msg.classList.add("is-error"); msg.textContent = r.error; return; }
+      input.value = "";
+      msg.textContent = "Dodano: " + r.title;
+      return loadSources().then(renderSources);
+    }).catch(function () {
+      msg.classList.add("is-error");
+      msg.textContent = "Dodajanje ni uspelo. Poskusi znova.";
+    }).then(function () { b.disabled = false; });
+  });
+
+  /* ---------- Pogledi ---------- */
+
+  function open(v) {
+    var t = ++token;
+    view = v;
+    filter = null;
+    try { if (v !== "viri") localStorage.setItem("feed-view", v); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll(".fd-tabs a"), function (a) {
+      if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    pause();
+    $("fdList").innerHTML = ""; // ustavi tudi vgrajen video
+    $("fdShorts").hidden = $("fdListView").hidden = $("fdSources").hidden = true;
+    main.classList.remove("is-shorts");
+    main.scrollTop = 0;
+    if (v === "viri") {
+      say("");
+      $("fdSources").hidden = false;
+      renderSources();
+      return;
+    }
+    if (!hasSubs(v)) { say(EMPTY[v], true); return; }
+    say("Nalagam …");
+    // na novo naročene vire je treba najprej prebrati
+    var first = stale ? invoke({ action: "refresh" }).then(function () { stale = false; }, function () {}) : Promise.resolve();
+    first.then(function () {
+      if (t !== token) return;
+      if (v === "shorts") return list("shorts", null, null, 200).then(function (r) { if (t === token) renderShorts(r); });
+      renderFilter(v);
+      return loadList(v);
+    }).catch(function () { if (view === v) say("Feeda ni mogoče naložiti. Preveri povezavo in osveži stran."); });
+  }
+
+  function fromHash() {
+    var h = location.hash.slice(1);
+    if (VIEWS.indexOf(h) >= 0) return h;
+    var last = null;
+    try { last = localStorage.getItem("feed-view"); } catch (e) {}
+    if (last && hasSubs(last)) return last;
+    return VIEWS.filter(hasSubs)[0] || "viri";
+  }
+  window.addEventListener("hashchange", function () { if (uid) open(fromHash()); });
+
+  sb.auth.getSession().then(function (res) {
+    var s = res && res.data && res.data.session;
+    if (!s) { location.replace("./"); return; }
+    uid = s.user.id;
+    return loadSources().then(function () {
+      open(fromHash());
+      // v ozadju preberi vire, starejše od 20 min; če je seznam še na vrhu, ga osveži
+      if (!Object.keys(subs).length || stale) return;
+      invoke({ action: "refresh" }).then(function (r) {
+        if (!r.checked) return;
+        if ((view === "video" || view === "article") && main.scrollTop < 40 && !document.querySelector("#fdList iframe")) return loadList(view);
+        if (view === "shorts" && !shorts.length) open("shorts");
+      }).catch(function () {});
+    });
+  }).catch(function () { say("Feeda ni mogoče naložiti. Preveri povezavo in osveži stran."); });
+  sb.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT") location.replace("./"); });
+})();

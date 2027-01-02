@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="sl" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Feed · Bitneverse</title>
+<meta name="theme-color" content="#0b1020" />
+<meta name="robots" content="noindex" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="feed.css" />
+<script>
+  // Ista tema kot na plošči (app.js), nastavljena pred prvim izrisom.
+  (function () {
+    var t;
+    try { t = localStorage.getItem("ptomsetu-theme"); } catch (e) {}
+    if (!t) t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+</head>
+<body class="feed-page">
+  <header class="fd-header">
+    <a class="fd-back" href="./" aria-label="Nazaj na ploščo" title="Plošča">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </a>
+    <nav class="fd-tabs" aria-label="Feed">
+      <a href="#shorts" data-view="shorts">Shorts</a>
+      <a href="#video" data-view="video">Videi</a>
+      <a href="#article" data-view="article">Članki</a>
+      <a href="#viri" data-view="viri">Viri</a>
+    </nav>
+  </header>
+
+  <main class="fd-main" id="fdMain">
+    <p class="fd-note" id="fdNote" role="status">Nalagam …</p>
+
+    <!-- Shorts: predvajalnik je en sam in miruje, čezenj drsijo sličice -->
+    <section class="fd-shorts" id="fdShorts" hidden>
+      <div class="fd-stage">
+        <div class="fd-player"><div id="fdPlayer"></div></div>
+        <div class="fd-rail" id="fdRail" tabindex="0" aria-label="Shorts: podrsaj za naslednjega"></div>
+      </div>
+      <div class="fd-info">
+        <div class="fd-info-text"><b id="fdTitle"></b><small id="fdSource"></small></div>
+        <button type="button" id="fdSound" class="fd-ic" aria-pressed="false"></button>
+        <button type="button" id="fdShare" class="fd-ic" aria-label="Pošlji v klepet" title="Pošlji v klepet"></button>
+        <a id="fdOpen" class="fd-ic" target="_blank" rel="noopener noreferrer" aria-label="Odpri v YouTube" title="Odpri v YouTube"></a>
+      </div>
+    </section>
+
+    <!-- Videi in članki -->
+    <section id="fdListView" hidden>
+      <div class="fd-filter" id="fdFilter"></div>
+      <div class="fd-list" id="fdList"></div>
+      <button type="button" class="fd-btn fd-more" id="fdMore" hidden>Pokaži starejše</button>
+    </section>
+
+    <!-- Izbira virov -->
+    <section class="fd-sources" id="fdSources" hidden>
+      <form class="fd-add" id="fdAdd">
+        <label for="fdInput">Dodaj svoj vir</label>
+        <div class="fd-add-row">
+          <input id="fdInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="YouTube kanal, @ime ali naslov strani" required maxlength="500" />
+          <button type="submit" class="fd-btn is-main">Dodaj</button>
+        </div>
+        <p class="fd-add-msg" id="fdAddMsg" role="status">Dodaš lahko vsak YouTube kanal in vsako stran, ki ima RSS.</p>
+      </form>
+      <div class="fd-filter" id="fdCats"></div>
+      <div id="fdCatalog"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="feed.js"></script>
+</body>
+</html>

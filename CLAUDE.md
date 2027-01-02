@@ -1,7 +1,7 @@
 # Bitneverse (hub)
 
 Domača stran s karticami vseh aplikacij, prijavo in osebno nadzorno ploščo, plus funkcije, ki
-živijo samo tu: Šeri (pošiljanje datotek), klepet, Pub Crawl Counter (nad klepetom; koda, tabele in povezava `?pivo` še z imenom beer), igre, Prdoplav. Vanilla JS, brez builda in
+živijo samo tu: Šeri (pošiljanje datotek), klepet, Feed, Pub Crawl Counter (nad klepetom; koda, tabele in povezava `?pivo` še z imenom beer), igre, Prdoplav. Vanilla JS, brez builda in
 brez odvisnosti. Podrobnosti (struktura, Šeri, R2, prva nastavitev) so v `README.md`.
 
 ## Imena
@@ -35,7 +35,10 @@ brez odvisnosti. Podrobnosti (struktura, Šeri, R2, prva nastavitev) so v `READM
 - Kartice so `<a href>` **brez** `target="_blank"`, da Android odpre nameščeno aplikacijo.
 - **Dodatki** (Nastavitve → Dodatki, samo admin): stikala za funkcije na domači strani, ki veljajo za
   **vse** uporabnike. Stanje je v `hub_settings` (`020_hub_settings.sql`; piše samo admin, RLS).
-  Za zdaj `beer_counter` (Pub Crawl Counter).
+  Nova funkcija: vrstica v `hub_settings`, gumb v `index.html`, `HUB_ADDONS.register()` (`addons.js`).
+- **Feed** (`feed.html`, kartica `feed-card.js`, `021_feed.sql`): vsak si izbere vire (YouTube Shorts/videi,
+  RSS). Vire bere Edge Function `feed` (`supabase/functions/feed`) ob odprtju, brez crona. Izbor za vse je
+  v `feed_sources` (`featured`). Reddit RSS brez prijave ne deluje (404/429); strani, ki bralnik zavrnejo, ne obhajaj.
 - **Push obvestila**: `push.js` (Nastavitve → Obvestila o dogodkih) naroči SW huba z istim VAPID
   javnim ključem kot masCajt in zapiše vrstico v `hub_push_subscriptions` (`016_push.sql`). Pošilja
   jih Edge Function `notify-event` iz repozitorija masCajt; `sw.js` jih samo prikaže. "Osveži vse"
