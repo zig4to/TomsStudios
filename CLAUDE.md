@@ -33,6 +33,9 @@ brez odvisnosti. Podrobnosti (struktura, Šeri, R2, prva nastavitev) so v `READM
 - Datoteke Šerija in klepeta so v Cloudflare R2 (ne v Supabase Storage), prek podpisanih URL-jev
   iz funkcije `r2`.
 - Kartice so `<a href>` **brez** `target="_blank"`, da Android odpre nameščeno aplikacijo.
+- **Dodatki** (Nastavitve → Dodatki, samo admin): stikala za funkcije na domači strani, ki veljajo za
+  **vse** uporabnike. Stanje je v `hub_settings` (`020_hub_settings.sql`; piše samo admin, RLS).
+  Za zdaj `beer_counter` (Pub Crawl Counter).
 - **Push obvestila**: `push.js` (Nastavitve → Obvestila o dogodkih) naroči SW huba z istim VAPID
   javnim ključem kot masCajt in zapiše vrstico v `hub_push_subscriptions` (`016_push.sql`). Pošilja
   jih Edge Function `notify-event` iz repozitorija masCajt; `sw.js` jih samo prikaže. "Osveži vse"

@@ -415,7 +415,7 @@ body {
 
 /* puščica na "Nastavitve" se zasuka, ko je podmeni odprt — jasen znak, da se
    je odprl tu, ne nekje drugje */
-#settingsBtn .chevron {
+#settingsBtn .chevron, #addonsBtn .chevron {
   width: 14px;
   height: 14px;
   margin-left: auto;
@@ -426,7 +426,8 @@ body {
   background: var(--surface);
   color: var(--glow-1);
 }
-#settingsBtn[aria-expanded="true"] .chevron { transform: rotate(180deg); color: var(--glow-1); }
+#settingsBtn[aria-expanded="true"] .chevron,
+#addonsBtn[aria-expanded="true"] .chevron { transform: rotate(180deg); color: var(--glow-1); }
 
 .site-header h1 {
   margin: 0;
@@ -518,6 +519,35 @@ body {
 .settings-panel .user-avatar-popover-item:hover { background: var(--surface-solid); }
 .settings-panel .install-btn { width: 100%; justify-content: center; }
 .settings-panel .install-hint { padding: 0 8px; }
+
+/* Nastavitve → Dodatki (samo admin): zamaknjen seznam stikal */
+.addons-panel { margin-left: 15px; padding-left: 6px; border-left: 1px solid var(--border-strong); }
+.addons-panel[hidden] { display: none; }
+.addons-panel .user-avatar-popover-item { white-space: nowrap; }
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 32px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background .2s ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1);
+}
+[aria-checked="true"] > .switch { background: #22c55e; }
+[aria-checked="true"] > .switch::after { transform: translateX(14px); }
 @keyframes panel-in {
   from { opacity: 0; transform: translateY(-6px); }
   to   { opacity: 1; transform: translateY(0); }

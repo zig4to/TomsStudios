@@ -2,7 +2,8 @@
    nato lahko vsak sebi (in svojim zunanjim) doda ali odvzame pivo, žganico ali vino (vsaka pijača
    = 1 točka). Kdor pije, lahko doda tudi zunanjega (gost brez računa, samo ime).
    Števec se ne ponastavi: stanje je vsota dogodkov v beer_events.
-   SQL: supabase/017_beer_counter.sql, 018_beer_guests.sql */
+   Ali je plošča na domači strani, za vse določi admin (Nastavitve → Dodatki).
+   SQL: supabase/017_beer_counter.sql, 018_beer_guests.sql, 020_hub_settings.sql */
 (function () {
   "use strict";
 
@@ -79,6 +80,7 @@
   }
 
   var uid = null;
+  var run = 0;           // zaporedna številka zagona: hiter izklop/vklop ne sme izrisati dvakrat
   var names = {};        // user_id → ime (člani huba)
   var people = {};       // drinker id → { id, user_id, name, added_by, joined_at, c: { beer, shot, wine } }
   var log = [];          // dogodki { id, actor_id, target_id, drink, delta, created_at } ali { join: true, drinker, actor_id, … }
@@ -484,22 +486,24 @@
     stop();
     uid = session.user.id;
     var me = uid;
+    var myRun = run;
     loadNames()
       .then(load)
       .then(function () {
-        if (uid !== me) return;
+        if (run !== myRun) return;
         ready = true;
         build();
         box.hidden = false;
         render();
         focusFromLink();
-        sb().rpc("is_admin").then(function (r) { if (uid === me && r.data === true) { admin = true; render(); } }, function () {});
+        sb().rpc("is_admin").then(function (r) { if (run === myRun && r.data === true) { admin = true; render(); } }, function () {});
         subscribe();
       })
       .catch(function () { /* tabela še ne obstaja → plošča ostane skrita */ });
   }
 
   function stop() {
+    run++;
     if (channel && window.sb) window.sb.removeChannel(channel);
     channel = null;
     uid = null;
@@ -513,11 +517,97 @@
     box.innerHTML = "";
   }
 
-  window.addEventListener("pageshow", function (e) { if (e.persisted) reload(); });
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) reload(); });
+  /* ---------- Nastavitve → Dodatki: prikaz na domači strani ---------- */
+
+  var SETTING = "beer_counter";
+  var addonsBtn = document.getElementById("addonsBtn");
+  var addonsPanel = document.getElementById("addonsPanel");
+  var beerToggle = document.getElementById("beerToggle");
+  var session = null;
+  var settingChannel = null;
+  var enabled = null;    // null: nastavitev še ni prebrana
+  var saving = false;
+
+  function setEnabled(v) {
+    enabled = v;
+    if (beerToggle) beerToggle.setAttribute("aria-checked", String(v));
+    if (v) start(session); else stop();
+  }
+
+  function readSetting() {
+    if (!session || saving) return;
+    var s = session;
+    sb().from("hub_settings").select("enabled").eq("key", SETTING).maybeSingle().then(function (r) {
+      if (session !== s || saving) return;
+      // napaka: obdrži zadnje znano stanje
+      if (!r.error) setEnabled(!r.data || r.data.enabled);
+    }, function () {});
+  }
+
+  function signIn(s) {
+    if (!s || !s.user || !window.sb) return;
+    if (session && session.user.id === s.user.id) return;
+    signOut();
+    session = s;
+    showAddons(window.PTOMSETU_ACCESS);
+    readSetting();
+    settingChannel = sb().channel("hub-settings-" + s.user.id)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "hub_settings", filter: "key=eq." + SETTING }, function (pl) {
+        if (pl.new && !saving) setEnabled(pl.new.enabled);
+      })
+      .subscribe();
+  }
+
+  function signOut() {
+    if (settingChannel && window.sb) window.sb.removeChannel(settingChannel);
+    settingChannel = null;
+    session = null;
+    enabled = null;
+    showAddons(null);
+    stop();
+  }
+
+  // Samo za admina; prava zaščita je pravilo RLS na hub_settings.
+  function showAddons(a) {
+    if (!addonsBtn || !addonsPanel) return;
+    addonsBtn.hidden = !(a && a.is_admin && !a.blocked);
+    if (addonsBtn.hidden) {
+      addonsPanel.hidden = true;
+      addonsBtn.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  if (addonsBtn && addonsPanel && beerToggle) {
+    addonsBtn.addEventListener("click", function () {
+      addonsPanel.hidden = !addonsPanel.hidden;
+      addonsBtn.setAttribute("aria-expanded", String(!addonsPanel.hidden));
+    });
+    beerToggle.addEventListener("click", function () {
+      if (saving || enabled === null || !session) return;
+      var s = session;
+      var before = enabled;
+      saving = true;
+      setEnabled(!before);
+      sb().from("hub_settings").update({ enabled: !before, updated_at: new Date().toISOString() })
+        .eq("key", SETTING).select("key")
+        .then(function (r) { return !r.error && r.data.length === 1; }, function () { return false; })
+        .then(function (ok) {
+          saving = false;
+          if (ok || session !== s) return;
+          setEnabled(before);
+          toast("Nastavitve ni bilo mogoče shraniti.");
+        });
+    });
+  }
+
+  function refresh() { reload(); readSetting(); }
+  window.addEventListener("pageshow", function (e) { if (e.persisted) refresh(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
   setInterval(function () { if (ready && !document.hidden) render(); }, 60000); // „5 min“ → „6 min“
 
-  document.addEventListener("ptomsetu:signed-in", function (e) { start(e.detail && e.detail.session); });
-  document.addEventListener("ptomsetu:signed-out", stop);
-  if (window.PTOMSETU_SESSION) start(window.PTOMSETU_SESSION);
+  document.addEventListener("ptomsetu:signed-in", function (e) { signIn(e.detail && e.detail.session); });
+  document.addEventListener("ptomsetu:signed-out", signOut);
+  document.addEventListener("ptomsetu:access", function (e) { showAddons(e.detail); });
+  if (window.PTOMSETU_SESSION) signIn(window.PTOMSETU_SESSION);
+  showAddons(window.PTOMSETU_SESSION ? window.PTOMSETU_ACCESS : null);
 })();
