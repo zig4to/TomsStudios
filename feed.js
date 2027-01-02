@@ -469,7 +469,7 @@
     if (found.error) { results.appendChild(el("p", "fd-add-msg", found.error)); return; }
     var other = found.rows.filter(function (r) { return !have[bare(r.url)]; });
     section("Drugi viri", other.map(foundRow));
-    if (!order.length && !other.length) results.appendChild(el("p", "fd-add-msg", "Ni zadetkov. Poskusi s celo besedo ali prilepi povezavo do strani."));
+    if (!order.length && !other.length) results.appendChild(el("p", "fd-add-msg", "Ni zadetkov. Za YouTube vpiši točno ime kanala (kot za znakom @) ali prilepi povezavo."));
   }
   function section(title, rows) {
     if (!rows.length) return;
