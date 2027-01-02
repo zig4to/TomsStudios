@@ -2,7 +2,7 @@
 // {} → { results: [{ title, url, image, why }] }
 // Za vsak naročen kanal poišče sorodne: kanale, ki jih priporoča sam, in kanale s podobnimi videi.
 // Iskanje videov porablja dnevno količino (~100/dan za vse), zato se sorodni kanali 30 dni berejo iz
-// feed_youtube_cache (query = "similar:<kanal>"), na klic pa se na novo obdelajo največ NEW_PER_CALL.
+// feed_youtube_cache (query = "similar2:<kanal>"), na klic pa se na novo obdelajo največ NEW_PER_CALL.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -58,7 +58,8 @@ async function similar(own: Own): Promise<Row[]> {
   const q = topic(about.items?.[0]?.brandingSettings?.channel?.keywords ?? "", own.title, latest.data?.[0]?.title ?? "");
   const found: string[] = [];
   if (q) {
-    const d = await yt("search", { part: "snippet", type: "video", maxResults: "40", q });
+    // 4–20 min: brez tega prevladajo naključni kanali s Shortsi
+    const d = await yt("search", { part: "snippet", type: "video", videoDuration: "medium", maxResults: "40", q });
     // deno-lint-ignore no-explicit-any
     for (const i of (d.items ?? []) as any[]) if (i.snippet?.channelId) found.push(i.snippet.channelId);
   }
@@ -86,16 +87,16 @@ async function suggest(uid: string) {
   }
   if (!own.size) return [];
 
-  const key = (id: string) => "similar:" + id;
+  const key = (id: string) => "similar2:" + id;
   const { data: rows, error: e2 } = await admin.from("feed_youtube_cache").select("query, results")
     .in("query", [...own.keys()].map(key)).gt("created_at", new Date(Date.now() - 30 * DAY).toISOString());
   if (e2) throw e2;
-  const known = new Map<string, Row[]>((rows ?? []).map((r) => [r.query.slice(8), r.results as Row[]]));
+  const known = new Map<string, Row[]>((rows ?? []).map((r) => [r.query.slice(9), r.results as Row[]]));
 
   const missing = [...own.values()].filter((o) => !known.has(o.id)).sort(() => Math.random() - .5);
   if (YT_KEY && missing.length) {
     const { count } = await admin.from("feed_youtube_cache").select("query", { count: "exact", head: true })
-      .like("query", "similar:%").gt("created_at", new Date(Date.now() - DAY).toISOString());
+      .like("query", "similar2:%").gt("created_at", new Date(Date.now() - DAY).toISOString());
     const room = Math.max(0, Math.min(NEW_PER_CALL, NEW_PER_DAY - (count ?? 0)));
     await Promise.all(missing.slice(0, room).map(async (o) => {
       try {
