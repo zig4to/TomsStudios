@@ -1,5 +1,5 @@
 // Edge Function `feed-suggest`: priporočeni YouTube kanali glede na uporabnikove naročnine (feed.html → Viri).
-// {} → { results: [{ title, url, image, why }] }
+// {} → { results: [{ title, url, image, why }], popular: [{ title, url, image }] }
 // Za vsak naročen kanal poišče sorodne: kanale, ki jih priporoča sam, in kanale s podobnimi videi.
 // Iskanje videov porablja dnevno količino (~100/dan za vse), zato se sorodni kanali 30 dni berejo iz
 // feed_youtube_cache (query = "similar2:<kanal>"), na klic pa se na novo obdelajo največ NEW_PER_CALL.
@@ -131,6 +131,53 @@ async function suggest(uid: string) {
   }));
 }
 
+/* ---------- Naključni priljubljeni kanali: lestvice najbolj gledanih videov po zvrsteh ---------- */
+
+const POPULAR = "POPULAR"; // ključ v feed_youtube_cache; z veliko, da se ne ujame z iskanjem uporabnikov
+const POPULAR_DAYS = 3;
+const POPULAR_SUBSCRIBERS = 1_000_000;
+const CHARTS = ["", "10", "17", "20", "22", "23", "24", "26", "28"]; // zvrsti YouTube (glasba, šport, igre, humor …)
+
+async function readPopular(): Promise<Row[]> {
+  const ids = new Set<string>();
+  await Promise.all(["US", "GB"].flatMap((regionCode) => CHARTS.map(async (cat) => {
+    try {
+      const d = await yt("videos", { part: "snippet", chart: "mostPopular", regionCode, maxResults: "50", ...(cat ? { videoCategoryId: cat } : {}) });
+      // deno-lint-ignore no-explicit-any
+      for (const v of (d.items ?? []) as any[]) if (v.snippet?.channelId) ids.add(v.snippet.channelId);
+    } catch (e) { console.warn("popular", regionCode, cat, (e as Error)?.message); } // vse zvrsti nimajo lestvice
+  })));
+  const all = [...ids], out: Row[] = [];
+  for (let i = 0; i < all.length; i += 50) {
+    const d = await yt("channels", { part: "snippet,statistics,status", id: all.slice(i, i + 50).join(","), maxResults: "50" });
+    // deno-lint-ignore no-explicit-any
+    for (const c of (d.items ?? []) as any[]) {
+      if (Number(c.statistics?.subscriberCount) < POPULAR_SUBSCRIBERS || c.status?.madeForKids || !c.snippet?.title) continue;
+      const image = c.snippet.thumbnails?.default?.url;
+      out.push({ id: c.id, title: String(c.snippet.title).slice(0, 120), image: /^https:\/\//.test(image ?? "") ? image : null, featured: false });
+    }
+  }
+  return out;
+}
+
+async function popular() {
+  const { data: hit } = await admin.from("feed_youtube_cache").select("results, created_at").eq("query", POPULAR).maybeSingle();
+  let rows = (hit?.results ?? []) as Row[];
+  if (YT_KEY && (!hit || Date.now() - Date.parse(hit.created_at) > POPULAR_DAYS * DAY)) {
+    try {
+      const fresh = await readPopular();
+      if (fresh.length) {
+        rows = fresh;
+        const { error } = await admin.from("feed_youtube_cache")
+          .upsert({ query: POPULAR, results: fresh, user_id: null, created_at: new Date().toISOString() });
+        if (error) console.error(error);
+      }
+    } catch (e) { console.error("popular", (e as Error)?.message); } // ostane stari seznam
+  }
+  return rows.map((row) => ({ row, n: Math.random() })).sort((a, b) => a.n - b.n).slice(0, SHOW)
+    .map(({ row }) => ({ title: row.title, url: "https://www.youtube.com/channel/" + row.id, image: row.image }));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Napačna metoda." }, 405);
@@ -138,7 +185,10 @@ Deno.serve(async (req) => {
   if (error || !who?.user) return json({ error: "Nisi prijavljen." }, 401);
   const { data: blocked, error: be } = await admin.from("blocked_users").select("user_id").eq("user_id", who.user.id).maybeSingle();
   if (be || blocked) return json({ error: "Ni dovoljeno." }, 403);
-  try { return json({ results: await suggest(who.user.id) }); } catch (e) {
+  try {
+    const [results, top] = await Promise.all([suggest(who.user.id), popular()]);
+    return json({ results, popular: top });
+  } catch (e) {
     console.error(e);
     return json({ error: "Priporočil trenutno ni." }, 500);
   }

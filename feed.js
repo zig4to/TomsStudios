@@ -805,29 +805,31 @@
   }
 
   /* ---------- Priporočeno ----------
-     YouTube kanali, sorodni naročenim (Edge Function feed-suggest), in viri iz izbora v istih zvrsteh.
+     YouTube kanali, sorodni naročenim, in naključni priljubljeni (Edge Function feed-suggest) ter viri
+     iz izbora v istih zvrsteh.
      Seznam se sestavi ob odprtju zavihka in se med klikanjem ne premeša. */
   var SUGGEST = 8;         // na začetku in ob vsakem »Pokaži več«
-  var picks = [];          // vsi predlogi: { title, why, image, channel } ali { title, why, source }
+  var picks = [];          // vsi predlogi: { title, note, image, channel } ali { title, note, source }
   var shownPicks = SUGGEST;
   var morePicks = false;   // strežnik ima morda še kaj (na klic obdela le nekaj kanalov)
   var loadingPicks = false;
 
   function pickKey(p) { return p.channel || p.source.id; }
-  // tri kanale z YouTuba, nato en vir iz izbora; brez podvojenih
+  // dva sorodna kanala, en priljubljen, en vir iz izbora; brez podvojenih in že naročenih
   function weave(far, local) {
-    var out = [], used = {};
-    far = far.slice();
+    var out = [], used = {}, near = far.near.slice(), top = far.top.slice();
+    sources.forEach(function (s) { if (s.channel_id && subs[s.id]) used[s.channel_id] = true; });
     local = local.slice();
-    while (far.length || local.length) out = out.concat(far.splice(0, 3), local.splice(0, 1));
+    while (near.length || top.length || local.length) out = out.concat(near.splice(0, 2), top.splice(0, 1), local.splice(0, 1));
     return out.filter(function (p) { var k = pickKey(p); return !used[k] && (used[k] = true); });
   }
   function fetchPicks() {
     return sb.functions.invoke("feed-suggest", { body: {} }).then(function (r) {
       if (r.error) throw r.error;
-      return (r.data.results || []).map(function (x) {
-        return { title: x.title, why: x.why, image: x.image, channel: x.url.split("/channel/")[1] };
-      });
+      function pickOf(x) {
+        return { title: x.title, note: x.why ? "Podobno kot " + x.why : "Priljubljeno na YouTubu", image: x.image, channel: x.url.split("/channel/")[1] };
+      }
+      return { near: (r.data.results || []).map(pickOf), top: (r.data.popular || []).map(pickOf) };
     });
   }
   function catalogPicks() {
@@ -841,7 +843,7 @@
       var k = s.channel_id || s.id;
       if (!s.featured || !mine[s.category] || have[k] || used[k]) return;
       used[k] = true;
-      out.push({ title: s.title, why: mine[s.category], image: s.image, channel: s.channel_id, source: s.channel_id ? null : s });
+      out.push({ title: s.title, note: "Podobno kot " + mine[s.category], image: s.image, channel: s.channel_id, source: s.channel_id ? null : s });
     });
     return out;
   }
@@ -849,10 +851,8 @@
     var t = token, local = catalogPicks();
     picks = local;
     shownPicks = SUGGEST;
-    morePicks = sources.some(function (s) { return subs[s.id] && s.channel_id; });
-    loadingPicks = morePicks;
+    morePicks = loadingPicks = true;
     renderSuggest();
-    if (!morePicks) return;
     fetchPicks().then(function (far) {
       if (t !== token) return;
       picks = weave(far, local);
@@ -872,7 +872,7 @@
       if (t !== token) return;
       var have = {}, before = picks.length;
       picks.forEach(function (p) { have[pickKey(p)] = true; });
-      picks = picks.concat(far.filter(function (p) { return !have[p.channel]; }));
+      picks = picks.concat(weave(far, []).filter(function (p) { return !have[p.channel]; }));
       if (picks.length === before) { morePicks = false; toast("Novih priporočil trenutno ni."); }
     }).catch(function () { if (t === token) toast("Priporočil ni mogoče naložiti."); }).then(function () {
       if (t !== token) return;
@@ -888,7 +888,7 @@
     box.appendChild(el("h2", "fd-cat", "Priporočeno"));
     var ul = el("ul", "fd-rows");
     picks.slice(0, shownPicks).forEach(function (p) {
-      var li = rowBase(p.title, "Podobno kot " + p.why, p.image);
+      var li = rowBase(p.title, p.note, p.image);
       if (p.channel) channelChips(li, p.title, p.channel, sources.filter(function (s) { return s.channel_id === p.channel; }));
       else li.lastChild.appendChild(subChip(p.source));
       ul.appendChild(li);
