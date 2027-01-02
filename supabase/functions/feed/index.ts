@@ -1,6 +1,7 @@
 // Edge Function `feed`: bere vire (YouTube, spletne strani z RSS) in jih shrani v feed_items.
 //   { action: "refresh" }            osveži uporabnikove vire, starejše od STALE_MIN
-//   { action: "add", input: "…" }    najde vir za povezavo, ga doda in nanj naroči uporabnika
+//   { action: "add", input: "…", kind? }  najde vir za povezavo, ga doda in nanj naroči uporabnika;
+//                                    kind ("shorts" | "video") pri YouTube kanalu izbere samo eno
 // Kliče jo lahko samo prijavljen, neblokiran uporabnik (preverjanje spodaj). Tabele: 021_feed.sql.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -170,7 +171,7 @@ async function addSource(uid: string, row: Record<string, unknown>, items: Item[
   if (error) throw error;
 }
 
-async function add(uid: string, input: unknown) {
+async function add(uid: string, input: unknown, only: unknown) {
   let raw = typeof input === "string" ? input.trim().slice(0, 500) : "";
   if (!raw) throw new UserError("Prilepi povezavo.");
   const { count } = await admin.from("feed_subs").select("source_id", { count: "exact", head: true }).eq("user_id", uid);
@@ -192,13 +193,14 @@ async function add(uid: string, input: unknown) {
     const { title } = parseFeed((await get(YT + "channel_id=" + channel)).body, YT);
     let n = 0;
     for (const kind of ["shorts", "video"] as const) {
+      if ((only === "shorts" || only === "video") && only !== kind) continue;
       const row = { kind, channel_id: channel, feed_url: ytUrl(channel, kind), title, category: "Dodano" };
       const { items } = await read(row);
       if (!items.length) continue;
       await addSource(uid, row, items);
       n++;
     }
-    if (!n) throw new UserError("Kanal nima javnih videov.");
+    if (!n) throw new UserError(only === "shorts" ? "Ta kanal nima Shortsov." : "Ta kanal nima javnih videov.");
     return { title };
   }
 
@@ -237,7 +239,7 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Napačna zahteva." }, 400); }
   try {
     if (body?.action === "refresh") return json(await refresh(uid));
-    if (body?.action === "add") return json(await add(uid, body.input));
+    if (body?.action === "add") return json(await add(uid, body.input, body.kind));
     return json({ error: "Neznano dejanje." }, 400);
   } catch (e) {
     if (e instanceof UserError) return json({ error: e.message, user: true });

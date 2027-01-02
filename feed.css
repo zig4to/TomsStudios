@@ -30,11 +30,11 @@ body.feed-page {
 .fd-back svg { width: 20px; height: 20px; }
 .fd-tabs { display: flex; flex: 1; gap: 2px; justify-content: center; }
 .fd-tabs a {
-  padding: 9px clamp(10px, 3vw, 18px);
+  padding: 9px clamp(9px, 2.6vw, 18px);
   border-radius: 999px;
   color: var(--text-soft);
   font-weight: 600;
-  font-size: .95rem;
+  font-size: clamp(.86rem, 3.7vw, .95rem);
   text-decoration: none;
 }
 .fd-tabs a:hover { color: var(--text); }
@@ -141,6 +141,7 @@ body.feed-page {
 .fd-card-main { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .fd-pic { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent); }
 .fd-pic img, .fd-pic iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.fd-kind { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 999px; background: rgba(0, 0, 0, .75); color: #fff; font-size: .74rem; font-weight: 600; }
 .fd-card-main > b { display: block; margin-top: 10px; font-size: 1.02rem; font-weight: 600; line-height: 1.35; }
 .fd-card-main:hover > b { text-decoration: underline; text-underline-offset: 3px; }
 .fd-sum { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 5px; font-size: .88rem; line-height: 1.45; color: var(--text-soft); }
