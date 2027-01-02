@@ -84,7 +84,9 @@ body.feed-page {
   color: #fff;
   cursor: pointer;
 }
-.fd-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* sličica natanko tako velika kot pokončni video pod njo, da se ob zagonu nič ne skrči */
+.fd-slide { container-type: size; }
+.fd-slide img { position: absolute; inset: 0; margin: auto; width: min(100cqw, 56.25cqh); height: min(100cqh, 177.78cqw); object-fit: cover; }
 /* video teče → sličica se umakne, da se vidi predvajalnik pod njo */
 .fd-slide.is-live { background: transparent; }
 .fd-slide.is-live img { opacity: 0; transition: opacity .2s ease; }
@@ -151,7 +153,7 @@ body.feed-page {
 .fd-meta .fd-ic svg { width: 17px; height: 17px; }
 .fd-more { display: block; margin: 26px auto 0; }
 
-/* Pogledi zavihka Vse (razred .is-grid nima posebnosti) */
+/* Pogledi zavihka Vse (.is-grid: osnovna mreža, Shorts čez dve vrsti) */
 .fd-kind-text { display: none; }
 .fd-list.is-list, .fd-list.is-big, .fd-list.is-titles { grid-template-columns: minmax(0, 1fr); max-width: 680px; margin: 0 auto; }
 .fd-list.is-list, .fd-list.is-titles { gap: 0; }
@@ -186,7 +188,10 @@ body.feed-page {
 @media (prefers-reduced-motion: reduce) { .fd-slide.is-live img { transition: none; } }
 .fd-tube { display: block; width: 100%; margin: 0 0 20px; }
 /* Shorts v seznamu: pokončno; klik odpre drsni pogled, zato predvajalnik ne lovi klikov */
-.is-list .is-short .fd-pic, .is-big .is-short .fd-pic { width: min(100%, 320px); margin: 0 auto; aspect-ratio: 9 / 16; }
+.is-short .fd-pic { width: min(100%, 320px); margin: 0 auto; aspect-ratio: 9 / 16; }
+/* v mreži stoji pokončen Short ob dveh ležečih karticah */
+.fd-list.is-grid { grid-auto-flow: dense; }
+@media (min-width: 660px) { .is-grid .is-short { grid-row: span 2; } }
 .is-short .fd-pic iframe { pointer-events: none; }
 .fd-meta > span { flex: 1; min-width: 0; }
 .fd-card:not(.is-playing) .fd-sound { display: none; }
