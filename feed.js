@@ -269,8 +269,8 @@
   function post(msg) { playing.frame.contentWindow.postMessage(JSON.stringify(msg), YT_ORIGIN); }
   function tellClip(cmd, args) { post({ event: "command", func: cmd, args: args || [] }); }
 
-  /* Shorts: predvajalnik je viden samo, kadar video teče, sicer je čezenj sličica (brez YouTubovih
-     gumbov). Ponavljamo sami, ker parameter playlist doda gumba naprej in nazaj. */
+  /* Predvajalnik je viden samo, kadar video teče, sicer je čezenj sličica (brez YouTubovih
+     gumbov). Shorts ponavljamo sami, ker parameter playlist doda gumba naprej in nazaj. */
   function follow(p) {
     p.frame.addEventListener("load", function () {
       var tries = 0;
@@ -285,15 +285,16 @@
     });
   }
   window.addEventListener("message", function (e) {
-    if (!playing || !playing.card._clip.short || e.origin !== YT_ORIGIN || e.source !== playing.frame.contentWindow) return;
+    if (!playing || e.origin !== YT_ORIGIN || e.source !== playing.frame.contentWindow) return;
     var d;
     try { d = JSON.parse(e.data); } catch (err) { return; }
     var state = d.event === "onStateChange" ? d.info : d.info && d.info.playerState;
     if (typeof state !== "number") return;
     playing.heard = true;
+    playing.state = state;
     if (state === 1) playing.frame.classList.add("is-live");
     else if (state !== 3) playing.frame.classList.remove("is-live");
-    if (state === 0) { tellClip("seekTo", [0, true]); tellClip("playVideo"); }
+    if (state === 0 && playing.card._clip.short) { tellClip("seekTo", [0, true]); tellClip("playVideo"); }
   });
   function soundButton() {
     var b = playing.card.querySelector(".fd-sound");
@@ -301,8 +302,8 @@
     b.title = sound ? "Izklopi zvok" : "Vklopi zvok";
     b.setAttribute("aria-label", b.title);
   }
-  // uporabnik ga je zagnal sam ali je kliknil v predvajalnik
-  function byHand() { return !!playing && (playing.hand || document.activeElement === playing.frame); }
+  // uporabnik ga je zagnal ali upravljal sam
+  function byHand() { return !!playing && playing.hand; }
   function stop() {
     if (!playing) return;
     playing.card.classList.remove("is-playing");
@@ -313,13 +314,13 @@
     stop();
     var clip = c._clip, f = el("iframe");
     f.src = "https://www.youtube-nocookie.com/embed/" + clip.id + "?autoplay=1&playsinline=1&rel=0&enablejsapi=1&mute=" + (sound ? 0 : 1) +
-      "&origin=" + encodeURIComponent(location.origin) + (clip.short ? "&controls=0&disablekb=1&fs=0&iv_load_policy=3" : "");
+      "&origin=" + encodeURIComponent(location.origin) + "&controls=0&disablekb=1&fs=0&iv_load_policy=3";
     f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
     f.allowFullscreen = true;
     f.title = clip.title;
     f.referrerPolicy = "strict-origin-when-cross-origin";
     playing = { card: c, frame: f, hand: hand };
-    if (clip.short) follow(playing);
+    follow(playing);
     clip.pic.appendChild(f);
     c.classList.add("is-playing");
     soundButton();
@@ -379,7 +380,13 @@
         c._clip = { id: it.video_id, title: it.title, short: short, pic: pic };
       }
       if (video) m.addEventListener("click", function () {
-        if (playing && playing.card === c) return;
+        if (playing && playing.card === c) { // kot pri Shorts: prvi klik vklopi zvok, naslednji ustavi
+          playing.hand = true;
+          if (playing.heard && playing.state !== 1) tellClip("playVideo");
+          else if (!sound) setSound(true);
+          else tellClip("pauseVideo");
+          return;
+        }
         setSound(true); // klik pomeni, da ga želi slišati
         start(c, true);
       });
@@ -396,6 +403,14 @@
       snd.type = "button";
       snd.addEventListener("click", function () { setSound(!sound); });
       meta.appendChild(snd);
+      var out = el("a", "fd-ic fd-out");
+      out.href = url || "https://www.youtube.com/watch?v=" + it.video_id;
+      out.target = "_blank";
+      out.rel = "noopener noreferrer";
+      out.innerHTML = ICON.open;
+      out.title = "Odpri v YouTube";
+      out.setAttribute("aria-label", "Odpri v YouTube: " + it.title);
+      meta.appendChild(out);
     }
     var b = el("button", "fd-ic");
     b.type = "button";

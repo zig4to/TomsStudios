@@ -187,12 +187,12 @@ body.feed-page {
 .fd-chip[aria-pressed="true"] { background: #15803d; border-color: transparent; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .fd-slide.is-live img { transition: none; } }
 .fd-tube { display: block; width: 100%; margin: 0 0 20px; }
-/* Shorts v seznamu: pokončno; klik odpre drsni pogled, zato predvajalnik ne lovi klikov */
+/* Shorts v seznamu: pokončno. Klike lovi kartica (Shorts: drsni pogled, video: zvok in pavza), ne predvajalnik */
 .is-short .fd-pic { width: min(100%, 320px); margin: 0 auto; aspect-ratio: 9 / 16; }
 /* v mreži stoji pokončen Short ob dveh ležečih karticah */
 .fd-list.is-grid { grid-auto-flow: dense; }
 @media (min-width: 660px) { .is-grid .is-short { grid-row: span 2; } }
-.is-short .fd-pic iframe { pointer-events: none; opacity: 0; }
-.is-short .fd-pic iframe.is-live { opacity: 1; }
+.fd-pic iframe { pointer-events: none; opacity: 0; }
+.fd-pic iframe.is-live { opacity: 1; }
 .fd-meta > span { flex: 1; min-width: 0; }
 .fd-card:not(.is-playing) .fd-sound { display: none; }
