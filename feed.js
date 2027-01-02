@@ -799,6 +799,64 @@
     });
   }
 
+  /* ---------- Priporočeno ----------
+     YouTube kanali, sorodni naročenim (Edge Function feed-suggest), in viri iz izbora v istih zvrsteh.
+     Seznam se sestavi ob odprtju zavihka in se med klikanjem ne premeša. */
+  var SUGGEST = 8;
+  var picks = [];          // { title, why, image, channel } ali { title, why, source }
+
+  function catalogPicks() {
+    var mine = {}, have = {}, out = [], used = {};
+    sources.forEach(function (s) {
+      if (!subs[s.id]) return;
+      have[s.channel_id || s.id] = true;
+      if (s.featured && !mine[s.category]) mine[s.category] = s.title;
+    });
+    shuffle(sources).forEach(function (s) {
+      var k = s.channel_id || s.id;
+      if (!s.featured || !mine[s.category] || have[k] || used[k]) return;
+      used[k] = true;
+      out.push({ title: s.title, why: mine[s.category], image: s.image, channel: s.channel_id, source: s.channel_id ? null : s });
+    });
+    return out;
+  }
+  function suggest() {
+    var t = token;
+    var local = catalogPicks();
+    picks = local.slice(0, SUGGEST);
+    renderSuggest();
+    if (!sources.some(function (s) { return subs[s.id] && s.channel_id; })) return;
+    sb.functions.invoke("feed-suggest", { body: {} }).then(function (r) {
+      if (r.error) throw r.error;
+      if (t !== token || adding) return;
+      var used = {};
+      var far = (r.data.results || []).map(function (x) {
+        return { title: x.title, why: x.why, image: x.image, channel: x.url.split("/channel/")[1] };
+      });
+      // vsaj dve mesti ostaneta virom iz izbora (tudi spletnim stranem)
+      picks = far.slice(0, SUGGEST - Math.min(2, local.length)).concat(local).filter(function (p) {
+        var k = p.channel || p.source.id;
+        return !used[k] && (used[k] = true);
+      }).slice(0, SUGGEST);
+      renderSuggest();
+    }).catch(function () { /* ostanejo predlogi iz izbora */ });
+  }
+  function renderSuggest() {
+    var box = $("fdSuggest");
+    box.innerHTML = "";
+    box.hidden = !picks.length || !results.hidden;
+    if (!picks.length) return;
+    box.appendChild(el("h2", "fd-cat", "Priporočeno"));
+    var ul = el("ul", "fd-rows");
+    picks.forEach(function (p) {
+      var li = rowBase(p.title, "Podobno kot " + p.why, p.image);
+      if (p.channel) channelChips(li, p.title, p.channel, sources.filter(function (s) { return s.channel_id === p.channel; }));
+      else li.lastChild.appendChild(subChip(p.source));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  }
+
   /* ---------- Iskanje in dodajanje virov ---------- */
 
   var input = $("fdInput"), msg = $("fdAddMsg"), results = $("fdResults");
@@ -821,6 +879,7 @@
     $("fdAddBtn").hidden = !isLink(v);
     results.hidden = !on;
     $("fdCats").hidden = $("fdCatalog").hidden = on;
+    $("fdSuggest").hidden = on || !picks.length;
     results.innerHTML = "";
     if (!on) return;
 
@@ -917,6 +976,7 @@
         if (isLink(input.value.trim())) input.value = "";
         tell("Dodano: " + r.title + (kind ? " (" + KIND[kind] + ")" : ""));
         renderSources();
+        renderSuggest();
         renderResults();
         return true;
       });
@@ -956,6 +1016,7 @@
       say("");
       $("fdSources").hidden = false;
       renderSources();
+      suggest();
       return;
     }
     if (!hasSubs(v)) { say(EMPTY[v], true); return; }
