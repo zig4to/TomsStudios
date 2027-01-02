@@ -210,6 +210,40 @@ body.feed-page {
 
 /* ---------- Viri ---------- */
 .fd-sources { max-width: 760px; }
+@media (max-width: 999px) { .fd-sources.is-searching #fdSuggest { display: none; } }
+/* računalnik: Priporočeno kot stranski stolpec desno */
+@media (min-width: 1000px) {
+  .fd-sources:has(#fdSuggest:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 36px;
+    max-width: 1100px;
+  }
+  .fd-sources > * { grid-column: 1; min-width: 0; }
+  #fdAdd { grid-row: 1; }
+  #fdResults { grid-row: 2; }
+  #fdCats { grid-row: 3; }
+  #fdCatalog { grid-row: 4; }
+  #fdSuggest {
+    grid-column: 2;
+    grid-row: 1 / 5;
+    align-self: start;
+    position: sticky;
+    top: 0;
+    max-height: calc(100dvh - 92px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 16px 16px 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    background: var(--surface-solid);
+  }
+  #fdSuggest .fd-rows { margin-bottom: 0; }
+  #fdSuggest .fd-rows li { flex-wrap: wrap; row-gap: 8px; }
+  #fdSuggest .fd-rows li:last-child { border-bottom: 0; }
+  #fdSuggest .fd-rows li > div { flex-basis: 100%; padding-left: 50px; }
+}
 .fd-add { margin-bottom: 22px; padding: 16px; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--surface-solid); }
 .fd-add label { display: block; margin-bottom: 8px; font-weight: 700; }
 .fd-add-row { display: flex; gap: 8px; }

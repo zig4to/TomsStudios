@@ -844,7 +844,7 @@
   function renderSuggest() {
     var box = $("fdSuggest");
     box.innerHTML = "";
-    box.hidden = !picks.length || !results.hidden;
+    box.hidden = !picks.length;
     if (!picks.length) return;
     box.appendChild(el("h2", "fd-cat", "Priporočeno"));
     var ul = el("ul", "fd-rows");
@@ -879,7 +879,7 @@
     $("fdAddBtn").hidden = !isLink(v);
     results.hidden = !on;
     $("fdCats").hidden = $("fdCatalog").hidden = on;
-    $("fdSuggest").hidden = on || !picks.length;
+    $("fdSources").classList.toggle("is-searching", on); // telefon: med iskanjem brez priporočil
     results.innerHTML = "";
     if (!on) return;
 
