@@ -11,6 +11,8 @@
 
   var uid = null;
   var items = [];
+  var loaded = false;    // seznam je prebran (prej samo okvir, brez »Ni prejetih datotek«)
+  var height = S.keepHeight(box, "seri");
   var names = {};
   var thumbs = {};     // path → podpisan URL za predogled v ikoni (slike, videi)
   var thumbing = false;
@@ -153,7 +155,7 @@
     box.hidden = items.length === 0 && !boxed;
     if (boxed) {
       box.appendChild(head());
-      if (!items.length) {
+      if (!items.length && loaded) {
         var empty = document.createElement("p");
         empty.className = "seri-box-empty";
         empty.textContent = "Ni prejetih datotek. Datoteke, ki ti jih pošljejo, so tu 24 ur.";
@@ -707,7 +709,9 @@
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false })
       .then(function (res) {
+        height.release();
         if (res.error) return; // tabela še ne obstaja → tiho
+        loaded = true;
         items = res.data || [];
         render();
       });
@@ -746,6 +750,8 @@
     tick = null;
     uid = null;
     items = [];
+    loaded = false;
+    height.release();
     render();
   }
 
@@ -754,6 +760,8 @@
     if (uid === session.user.id) return;
     if (uid) stop();
     uid = session.user.id;
+    height.hold();
+    render(); // okvir takoj, datoteke, ko prispejo
     loadNames().then(load, load).then(function () {
       if (uid) subscribe();
     });

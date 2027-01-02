@@ -2147,17 +2147,6 @@ body.chat-mini-open { overflow: hidden; }
   html.hub-session .hub-layout .hub-apps { grid-column: 1; grid-row: 1; }
   html.hub-session .hub-layout .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   html.hub-session .hub-layout .featured-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* medtem ko se klepet nalaga: prazen okvir, da se postavitev ne premakne */
-  html.hub-session .hub-side:not(:has(.chat-mini:not([hidden])))::before {
-    content: "";
-    display: block;
-    height: 380px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-solid);
-    border: 1px solid var(--border-strong);
-    box-shadow: var(--shadow);
-    opacity: .6;
-  }
   /* klepet na desni: več prostora za sporočila */
   .hub-side .chat-mini:not(.is-expanded) .chat-mini-list { max-height: min(56vh, 520px); overflow-y: auto; }
   .hub-side .chat-mini:not(.is-expanded) .chat-mini-bub:not(.is-img):not(.is-game) { white-space: normal; }

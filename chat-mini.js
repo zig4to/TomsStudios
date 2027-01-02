@@ -207,6 +207,7 @@
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>';
 
   var els = null;
+  var height = S.keepHeight(box, "chat");
 
   function build() {
     box.innerHTML = "";
@@ -218,6 +219,7 @@
     title.innerHTML = '<span class="chat-mini-mark">' + CHAT_ICON + "</span><strong>Klepet</strong>";
     var count = document.createElement("span");
     count.className = "chat-mini-count";
+    count.hidden = true;
     title.appendChild(count);
     var tog = document.createElement("button");
     tog.type = "button";
@@ -392,7 +394,7 @@
   });
 
   function render(animateId) {
-    if (!els) return;
+    if (!els || !ready) return;
     els.list.innerHTML = "";
     els.count.textContent = unread ? unread + " novih" : "";
     els.count.hidden = !unread;
@@ -600,18 +602,29 @@
     uid = session.user.id;
     var me = uid;
     if (window.BITGAMES) window.BITGAMES.init({ sb: sb, uid: function () { return uid; }, name: function (id) { return names[id]; }, toast: toast });
+    // okvir takoj (strnjen ali odprt, kot je bil), sporočila, ko prispejo
+    build();
+    height.hold();
+    box.hidden = false;
     loadNames()
       .then(loadLast)
       .then(function () {
         if (uid !== me) return;
         ready = true;
-        build();
-        box.hidden = false;
+        height.release();
         render();
         recount();
         subscribe();
       })
-      .catch(function () { /* tabela še ne obstaja → mini klepet ostane skrit */ });
+      .catch(function () {
+        // tabela še ne obstaja → mini klepet je skrit
+        if (uid !== me || ready) return;
+        if (expanded) setExpanded(false);
+        height.release();
+        els = null;
+        box.hidden = true;
+        box.innerHTML = "";
+      });
   }
 
   function stop() {
@@ -624,6 +637,7 @@
     unread = 0;
     ready = false;
     els = null;
+    height.release();
     box.hidden = true;
     box.innerHTML = "";
     showBadge();

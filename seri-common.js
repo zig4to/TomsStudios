@@ -815,7 +815,26 @@
     no.focus(); // varno: Enter ne izbriše po nesreči
   }
 
+  // Plošče na domači strani (klepet, Šeri, števec) se ob osvežitvi izrišejo takoj
+  // v zadnji višini in se šele nato napolnijo, da stran ne poskoči.
+  function keepHeight(box, key) {
+    key = "hub-height-" + key;
+    window.addEventListener("pagehide", function () {
+      if (box.hidden || !box.offsetHeight || box.classList.contains("is-expanded")) return;
+      try { localStorage.setItem(key, String(box.offsetHeight)); } catch (e) {}
+    });
+    return {
+      hold: function () {
+        var h = 0;
+        try { h = parseInt(localStorage.getItem(key), 10) || 0; } catch (e) {}
+        box.style.minHeight = h ? h + "px" : "";
+      },
+      release: function () { box.style.minHeight = ""; }
+    };
+  }
+
   window.SERI = {
+    keepHeight: keepHeight,
     confirmDialog: confirmDialog,
     videoThumb: videoThumb,
     zipFiles: zipFiles,

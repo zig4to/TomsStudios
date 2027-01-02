@@ -79,6 +79,7 @@
     else window.prompt("Kopiraj povezavo:", SHARE_URL);
   }
 
+  var height = S.keepHeight(box, "beer");
   var uid = null;
   var run = 0;           // zaporedna številka zagona: hiter izklop/vklop ne sme izrisati dvakrat
   var names = {};        // user_id → ime (člani huba)
@@ -487,19 +488,28 @@
     uid = session.user.id;
     var me = uid;
     var myRun = run;
+    // okvir takoj, vsebina, ko prispe
+    build();
+    height.hold();
+    box.hidden = false;
     loadNames()
       .then(load)
       .then(function () {
         if (run !== myRun) return;
         ready = true;
-        build();
-        box.hidden = false;
+        height.release();
         render();
         focusFromLink();
         sb().rpc("is_admin").then(function (r) { if (run === myRun && r.data === true) { admin = true; render(); } }, function () {});
         subscribe();
       })
-      .catch(function () { /* tabela še ne obstaja → plošča ostane skrita */ });
+      .catch(function () {
+        // tabela še ne obstaja → plošča je skrita
+        if (run !== myRun || ready) return;
+        height.release();
+        box.hidden = true;
+        box.innerHTML = "";
+      });
   }
 
   function stop() {
@@ -513,6 +523,7 @@
     adding = false;
     admin = false;
     ready = false;
+    height.release();
     box.hidden = true;
     box.innerHTML = "";
   }
@@ -520,6 +531,7 @@
   /* ---------- Nastavitve → Dodatki: prikaz na domači strani ---------- */
 
   var SETTING = "beer_counter";
+  var SHOWN_KEY = "beer-counter-shown"; // zadnje znano stanje, da se ob osvežitvi izriše takoj
   var addonsBtn = document.getElementById("addonsBtn");
   var addonsPanel = document.getElementById("addonsPanel");
   var beerToggle = document.getElementById("beerToggle");
@@ -531,6 +543,7 @@
   function setEnabled(v) {
     enabled = v;
     if (beerToggle) beerToggle.setAttribute("aria-checked", String(v));
+    try { localStorage.setItem(SHOWN_KEY, v ? "1" : "0"); } catch (e) {}
     if (v) start(session); else stop();
   }
 
@@ -550,6 +563,9 @@
     signOut();
     session = s;
     showAddons(window.PTOMSETU_ACCESS);
+    var shown = false;
+    try { shown = localStorage.getItem(SHOWN_KEY) === "1"; } catch (e) {}
+    if (shown) start(session);
     readSetting();
     settingChannel = sb().channel("hub-settings-" + s.user.id)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "hub_settings", filter: "key=eq." + SETTING }, function (pl) {
