@@ -435,7 +435,8 @@
   var found = { q: "", rows: null, error: null }; // zadetki iz imenika za iskani niz
   var cache = {};
   var tube = {};         // iskani niz → { rows, error, busy } (gumb »Išči na YouTubu«)
-  var timer = null;
+  var timer = null, tubeTimer = null;
+  var tubeOff = false;   // YouTube je iskanje zavrnil (npr. porabljena količina) → samo še na gumb
   var adding = false;
 
   function plain(s) { return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
@@ -485,13 +486,14 @@
     if (found.error) { results.appendChild(el("p", "fd-add-msg", found.error)); return; }
     section("Drugi viri", found.rows.filter(function (r) { return !have[bare(r.url)] && !shown[r.url]; }).map(foundRow));
   }
-  // Dnevnih iskanj je malo (~100 za vse), zato samo na gumb, Enter ali kadar drugje ni ničesar.
+  // Dnevnih iskanj je malo (~100 za vse, 25 na uporabnika), zato ne ob vsaki črki.
   function searchTube(v) {
     if (tube[v] && (tube[v].busy || tube[v].rows)) return;
     tube[v] = { busy: true };
     renderResults();
     sb.functions.invoke("feed-search", { body: { query: v, youtube: true } }).then(function (r) {
       if (r.error) throw r.error;
+      tubeOff = !!r.data.error;
       tube[v] = r.data.error ? { error: r.data.error } : { rows: r.data.results };
     }).catch(function () { tube[v] = { error: "Iskanje na YouTubu trenutno ne deluje." }; }).then(function () {
       if (input.value.trim() === v) renderResults();
@@ -527,18 +529,18 @@
       if (input.value.trim() !== v) return; // medtem je vpisano že kaj drugega
       found = { q: v, rows: r.rows || [], error: r.error || null };
       renderResults();
-      if (v.length >= 3 && !tube[v] && !results.querySelector(".fd-rows")) {
-        timer = setTimeout(function () { if (input.value.trim() === v) searchTube(v); }, 900);
-      }
     });
   }
 
   input.addEventListener("input", function () {
     var v = input.value.trim();
     clearTimeout(timer);
+    clearTimeout(tubeTimer);
     tell(HINT);
     renderResults();
     if (v.length >= 2 && !isLink(v)) timer = setTimeout(function () { search(v); }, 300);
+    // daljši premor: išči šele, ko je ime najbrž dopisano
+    if (v.length >= 3 && !isLink(v) && !tubeOff) tubeTimer = setTimeout(function () { searchTube(v); }, 1000);
   });
 
   function add(value) {
