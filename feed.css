@@ -233,7 +233,6 @@ body.feed-page {
     top: 0;
     max-height: calc(100dvh - 92px);
     overflow-y: auto;
-    scrollbar-width: thin;
     padding: 16px 16px 4px;
     border: 1px solid var(--border-strong);
     border-radius: 18px;
@@ -271,3 +270,6 @@ body.feed-page {
 .fd-pic iframe.is-live { opacity: 1; }
 .fd-meta > span { flex: 1; min-width: 0; }
 .fd-card:not(.is-playing) .fd-sound { display: none; }
+/* brez vidnih drsnikov (drsenje deluje naprej) */
+.fd-main, #fdSuggest, .fd-com-scroll { scrollbar-width: none; }
+.fd-main::-webkit-scrollbar, #fdSuggest::-webkit-scrollbar, .fd-com-scroll::-webkit-scrollbar { display: none; }

@@ -2981,4 +2981,5 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 .hub-side .feed-card:not([hidden]) { display: flex; flex-direction: column; margin: 0 0 clamp(14px, 2vw, 22px); padding: 16px 16px 14px; }
 .hub-side .fc-head { flex: none; font-size: 1.05rem; }
 .hub-side .fc-mark { width: 32px; height: 32px; border-radius: 11px; }
-.hub-side .fc-list { flex: 1; min-height: 0; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 12px -6px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.hub-side .fc-list { flex: 1; min-height: 0; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 12px -6px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.fc-list::-webkit-scrollbar { display: none; }
