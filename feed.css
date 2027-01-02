@@ -192,6 +192,7 @@ body.feed-page {
 /* v mreži stoji pokončen Short ob dveh ležečih karticah */
 .fd-list.is-grid { grid-auto-flow: dense; }
 @media (min-width: 660px) { .is-grid .is-short { grid-row: span 2; } }
-.is-short .fd-pic iframe { pointer-events: none; }
+.is-short .fd-pic iframe { pointer-events: none; opacity: 0; }
+.is-short .fd-pic iframe.is-live { opacity: 1; }
 .fd-meta > span { flex: 1; min-width: 0; }
 .fd-card:not(.is-playing) .fd-sound { display: none; }

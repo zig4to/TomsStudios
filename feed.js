@@ -265,9 +265,36 @@
   var pickTimer = null;
   var saver = !!(navigator.connection && navigator.connection.saveData);
 
-  function tellClip(cmd) {
-    playing.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: cmd, args: [] }), "https://www.youtube-nocookie.com");
+  var YT_ORIGIN = "https://www.youtube-nocookie.com";
+  function post(msg) { playing.frame.contentWindow.postMessage(JSON.stringify(msg), YT_ORIGIN); }
+  function tellClip(cmd, args) { post({ event: "command", func: cmd, args: args || [] }); }
+
+  /* Shorts: predvajalnik je viden samo, kadar video teče, sicer je čezenj sličica (brez YouTubovih
+     gumbov). Ponavljamo sami, ker parameter playlist doda gumba naprej in nazaj. */
+  function follow(p) {
+    p.frame.addEventListener("load", function () {
+      var tries = 0;
+      (function hello() {
+        if (playing !== p || p.heard) return;
+        // predvajalnik se ne oglaša → raje pokaži video kot sličico
+        if (tries++ > 12) { p.frame.classList.add("is-live"); return; }
+        post({ event: "listening", id: 1, channel: "widget" });
+        tellClip("addEventListener", ["onStateChange"]);
+        setTimeout(hello, 300);
+      })();
+    });
   }
+  window.addEventListener("message", function (e) {
+    if (!playing || !playing.card._clip.short || e.origin !== YT_ORIGIN || e.source !== playing.frame.contentWindow) return;
+    var d;
+    try { d = JSON.parse(e.data); } catch (err) { return; }
+    var state = d.event === "onStateChange" ? d.info : d.info && d.info.playerState;
+    if (typeof state !== "number") return;
+    playing.heard = true;
+    if (state === 1) playing.frame.classList.add("is-live");
+    else if (state !== 3) playing.frame.classList.remove("is-live");
+    if (state === 0) { tellClip("seekTo", [0, true]); tellClip("playVideo"); }
+  });
   function soundButton() {
     var b = playing.card.querySelector(".fd-sound");
     b.innerHTML = sound ? ICON.on : ICON.off;
@@ -286,14 +313,15 @@
     stop();
     var clip = c._clip, f = el("iframe");
     f.src = "https://www.youtube-nocookie.com/embed/" + clip.id + "?autoplay=1&playsinline=1&rel=0&enablejsapi=1&mute=" + (sound ? 0 : 1) +
-      "&origin=" + encodeURIComponent(location.origin) + (clip.short ? "&controls=0&loop=1&playlist=" + clip.id : "");
+      "&origin=" + encodeURIComponent(location.origin) + (clip.short ? "&controls=0&disablekb=1&fs=0&iv_load_policy=3" : "");
     f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
     f.allowFullscreen = true;
     f.title = clip.title;
     f.referrerPolicy = "strict-origin-when-cross-origin";
+    playing = { card: c, frame: f, hand: hand };
+    if (clip.short) follow(playing);
     clip.pic.appendChild(f);
     c.classList.add("is-playing");
-    playing = { card: c, frame: f, hand: hand };
     soundButton();
   }
   // vidni delež sličice (0–1)
