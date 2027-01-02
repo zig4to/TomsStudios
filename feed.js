@@ -1172,7 +1172,7 @@
       if (view === "shorts" && !shorts.length) open("shorts");
     }).catch(once);
   }
-  /* ---------- Poteg navzdol osveži odprt zavihek (telefon) ---------- */
+  /* ---------- Telefon: poteg navzdol osveži zavihek, poteg vstran ga zamenja ---------- */
 
   // stara vsebina ostane, dokler ni nove
   function reload() {
@@ -1199,7 +1199,9 @@
   }
 
   var PULL = 64;           // toliko potega sproži osvežitev
-  var pull = null;         // { x, y, by, on }
+  var SWIPE = 60;          // toliko potega vstran zamenja zavihek
+  var EDGE = 24;           // rob zaslona pripada sistemskemu potegu nazaj
+  var pull = null;         // { x, y, by, on: "pull" | "swipe", top, side }
   var pulling = false;     // osvežitev teče
   var knob = $("fdPull");
 
@@ -1213,6 +1215,7 @@
     pull = null;
     knob.classList.remove("is-drag");
     if (!p || !p.on) return;
+    if (p.on === "swipe") { endSwipe(p.by); return; }
     if (p.by < PULL) { moveKnob(0); return; }
     pulling = true;
     moveKnob(PULL);
@@ -1223,23 +1226,56 @@
       moveKnob(0);
     });
   }
+  // +1 = naslednji zavihek (poteg v levo), -1 = prejšnji
+  function neighbor(by) { return VIEWS[VIEWS.indexOf(view) + (by < 0 ? 1 : -1)]; }
+  function endSwipe(by) {
+    main.classList.remove("is-drag");
+    main.style.transform = "";
+    var to = neighbor(by);
+    if (Math.abs(by) < SWIPE || !to) return;
+    main.classList.remove("from-left", "from-right");
+    void main.offsetWidth; // ponovni zagon animacije
+    main.classList.add(by < 0 ? "from-right" : "from-left");
+    location.replace("#" + to); // brez zapisa v zgodovini, da gumb nazaj ne hodi po zavihkih
+  }
+  main.addEventListener("animationend", function (e) { if (e.target === main) main.classList.remove("from-left", "from-right"); });
+
+  // vrstica z gumbi, ki se sama drsi vstran
+  function scrollsSideways(n) {
+    var f = n.closest && n.closest(".fd-filter");
+    return !!f && f.scrollWidth > f.clientWidth + 1;
+  }
   main.addEventListener("touchstart", function (e) {
-    var box = view === "shorts" && shorts.length ? rail : main;
+    var box = view === "shorts" && shorts.length ? rail : main, t = e.touches[0];
     pull = null;
-    if (!uid || !view || pulling || com || e.touches.length !== 1 || box.scrollTop > 0) return;
-    pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, by: 0, on: false };
+    if (!uid || !view || com || e.touches.length !== 1) return;
+    pull = {
+      x: t.clientX, y: t.clientY, by: 0, on: null,
+      top: !pulling && box.scrollTop <= 0,
+      side: t.clientX > EDGE && t.clientX < window.innerWidth - EDGE && !scrollsSideways(e.target) && e.target.tagName !== "INPUT"
+    };
   }, { passive: true });
   main.addEventListener("touchmove", function (e) {
     if (!pull) return;
     var dy = e.touches[0].clientY - pull.y, dx = e.touches[0].clientX - pull.x;
     if (!pull.on) {
-      // navzgor, vstran ali drsenje, ki že teče → ni poteg
-      if (e.touches.length !== 1 || dy <= Math.abs(dx) || !e.cancelable) { pull = null; return; }
-      pull.on = true;
-      knob.style.top = main.getBoundingClientRect().top + "px";
-      knob.classList.add("is-drag");
+      // drsenje, ki že teče, ali dva prsta → ni najin poteg
+      if (e.touches.length !== 1 || !e.cancelable) { pull = null; return; }
+      if (pull.side && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        pull.on = "swipe";
+        main.classList.add("is-drag");
+      } else if (pull.top && dy > Math.abs(dx)) {
+        pull.on = "pull";
+        knob.style.top = main.getBoundingClientRect().top + "px";
+        knob.classList.add("is-drag");
+      } else { pull = null; return; }
     }
     if (e.cancelable) e.preventDefault();
+    if (pull.on === "swipe") {
+      pull.by = dx;
+      main.style.transform = "translateX(" + dx * (neighbor(dx) ? .4 : .1) + "px)";
+      return;
+    }
     pull.by = Math.max(0, Math.min(100, dy * .5));
     moveKnob(pull.by);
   }, { passive: false });

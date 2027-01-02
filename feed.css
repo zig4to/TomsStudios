@@ -276,7 +276,7 @@ body.feed-page {
 .fd-main, #fdSuggest, .fd-com-scroll { scrollbar-width: none; }
 .fd-main::-webkit-scrollbar, #fdSuggest::-webkit-scrollbar, .fd-com-scroll::-webkit-scrollbar { display: none; }
 /* poteg navzdol za osvežitev (feed.js); brskalnikov lasten poteg je izklopljen, da se ne podvojita */
-.feed-page, .fd-main { overscroll-behavior-y: contain; }
+.feed-page, .fd-main, .fd-rail { overscroll-behavior: contain; }
 .fd-pull {
   position: fixed;
   left: 50%;
@@ -301,3 +301,11 @@ body.feed-page {
 .fd-pull.is-ready { color: var(--text); }
 .fd-pull.is-busy svg { animation: fd-spin .8s linear infinite; }
 @keyframes fd-spin { to { transform: rotate(360deg); } }
+/* poteg vstran zamenja zavihek */
+.fd-main { transition: transform .2s ease; }
+.fd-main.is-drag { transition: none; }
+.fd-main.from-right { animation: fd-from-right .22s ease-out; }
+.fd-main.from-left { animation: fd-from-left .22s ease-out; }
+@keyframes fd-from-right { from { transform: translateX(70px); opacity: 0; } }
+@keyframes fd-from-left { from { transform: translateX(-70px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fd-main { transition: none; } .fd-main.from-right, .fd-main.from-left { animation-duration: .01s; } }
