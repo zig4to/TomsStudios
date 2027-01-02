@@ -593,21 +593,26 @@
       box.appendChild(b);
     });
   }
-  function renderList(add) {
+  // Videi vseh kanalov: vsakič drugačno zaporedje; en sam kanal in članki: od najnovejšega
+  function mixedKind(kind) { return kind === "video" && !filter; }
+  function pageSize(kind) { return mixedKind(kind) ? PAGE * 2 : PAGE; } // več videov, da je kaj mešati
+  function arrange(kind, l) { return mixedKind(kind) ? turns(shuffle(l)) : l; }
+
+  function renderList(add, all) {
     var box = $("fdList");
     if (!add) { stop(); box.innerHTML = ""; }
-    (add || items).forEach(function (it) { box.appendChild(card(it)); });
+    (add || all || items).forEach(function (it) { box.appendChild(card(it)); });
     pickSoon();
   }
   function loadList(kind) {
     var t = ++token;
     applyLayout(false);
-    return list(kind, filter, null, PAGE).then(function (r) {
+    return list(kind, filter, null, pageSize(kind)).then(function (r) {
       if (t !== token) return;
       items = r;
       $("fdListView").hidden = false;
-      $("fdMore").hidden = r.length < PAGE;
-      renderList();
+      $("fdMore").hidden = r.length < pageSize(kind);
+      renderList(null, arrange(kind, r));
       say(r.length ? "" : "Tu še ni ničesar. Poskusi znova čez nekaj minut.");
     });
   }
@@ -669,11 +674,11 @@
     var t = token, b = this, last = items[items.length - 1];
     if (!last) return;
     b.disabled = true;
-    list(view, filter, last.published_at, PAGE).then(function (r) {
+    list(view, filter, last.published_at, pageSize(view)).then(function (r) {
       if (t !== token) return;
-      items = items.concat(r);
-      b.hidden = r.length < PAGE;
-      renderList(r);
+      items = items.concat(r); // po datumu, ker je zadnji vnos meja za starejše
+      b.hidden = r.length < pageSize(view);
+      renderList(arrange(view, r));
     }).catch(function () { toast("Starejših ni mogoče naložiti."); }).then(function () { b.disabled = false; });
   });
 
