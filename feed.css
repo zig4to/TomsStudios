@@ -328,3 +328,4 @@ body.feed-page {
 .fd-part button { flex: 1; padding: 9px 12px; border: 0; border-radius: 999px; background: none; color: var(--text-soft); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
 .fd-part button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .fd-part button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.fd-add-msg:empty { display: none; }
