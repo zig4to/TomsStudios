@@ -316,3 +316,9 @@ body.feed-page {
 .fd-tip-head .fd-ic { width: 32px; height: 32px; margin-right: -6px; background: none; color: var(--text-soft); }
 .fd-tip .fd-rows { margin: 0; }
 .fd-tip .fd-rows li { border-bottom: 0; }
+/* Vse: pogledi in »Pokaži tudi naključno« */
+.fd-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
+.fd-top:not(:has(> :not([hidden]))) { display: none; }
+.fd-top .fd-filter { margin-bottom: 0; }
+.fd-why { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: .8rem; color: var(--text-soft); }
+.fd-why .fd-chip { padding: 5px 12px; font-size: .8rem; }

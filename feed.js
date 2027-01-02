@@ -556,6 +556,7 @@
     m.appendChild(el("b", "", it.title));
     if (!video && !short && it.summary) m.appendChild(el("span", "fd-sum", it.summary));
     c.appendChild(m);
+    if (it.why) c.appendChild(whyRow(it));
     var meta = el("div", "fd-meta");
     var from = el("span", "", it.source + " · " + ago(it.published_at));
     if (video || short) from.insertBefore(el("span", "fd-kind-text", (short ? "Shorts" : "Video") + " · "), from.firstChild);
@@ -613,7 +614,7 @@
     $("fdLayout").appendChild(b);
   });
   function applyLayout(mixed) {
-    $("fdLayout").hidden = !mixed;
+    $("fdLayout").hidden = $("fdRandom").hidden = !mixed;
     $("fdList").className = "fd-list" + (mixed ? " is-" + layout : "");
     Array.prototype.forEach.call($("fdLayout").children, function (b) {
       b.setAttribute("aria-pressed", String(b.dataset.layout === layout));
@@ -669,28 +670,122 @@
   var pool = {};           // vrsta → prebrani, še neprikazani vnosi
 
   function nextMixed() {
-    var t = token;
+    var t = token, tr = trail;
     var kinds = Object.keys(PART).filter(function (k) { return cursor[k] !== false && pool[k].length < PAGE / 2; });
-    return Promise.all(kinds.map(function (k) { return list(k, null, cursor[k] || null, PART[k]); })).then(function (r) {
+    var reads = kinds.map(function (k) { return list(k, null, cursor[k] || null, PART[k]); });
+    return Promise.all(reads.concat(tr ? wander(tr) : [])).then(function (r) {
       if (t !== token) return [];
       kinds.forEach(function (k, i) {
         cursor[k] = r[i].length < PART[k] ? false : r[i][r[i].length - 1].published_at;
         pool[k] = pool[k].concat(k === "article" ? turns(shuffle(r[i])) : k === "shorts" ? mix(r[i]) : rankClips(r[i]));
       });
-      var out = [], left = pool.article.length + pool.shorts.length + pool.video.length;
-      for (var n = 0; out.length < Math.min(PAGE, left); n++) {
-        var k = ORDER[n % ORDER.length];
-        if (pool[k].length) out.push(pool[k].shift());
+      var out = [], n = 0, extra = tr ? tr.items : [];
+      var left = pool.article.length + pool.shorts.length + pool.video.length;
+      var size = Math.min(PAGE, left + extra.length);
+      while (out.length < size) {
+        if (extra.length && (out.length % 3 === 2 || !left)) { out.push(extra.shift()); continue; } // vsaka tretja je naključna
+        var k = ORDER[n++ % ORDER.length];
+        if (pool[k].length) { out.push(pool[k].shift()); left--; }
       }
       return out;
     });
   }
-  function hasMore() { return Object.keys(PART).some(function (k) { return cursor[k] !== false || pool[k].length; }); }
+  function hasMore() { return !!trail && (!trail.done || trail.items.length > 0) || Object.keys(PART).some(function (k) { return cursor[k] !== false || pool[k].length; }); }
+
+  /* »Pokaži tudi naključno«: med svoje objave vmeša videe in Shorts kanalov, ki jih uporabnik ne
+     spremlja (Edge Function feed-explore): najprej sorodnih naročenim, nato še priljubljenih in iz izbora. */
+  var BATCH = 8;           // kanalov na klic
+  var random = false;
+  try { random = localStorage.getItem("feed-random") === "1"; } catch (e) {}
+  var trail = null;        // { queue: predlogi, items: prebrano, done, busy, wait }
+  var patience = 3500;     // toliko ms seznam čaka na naključne; zamudniki pridejo na naslednjo stran
+
+  function wander(tr) {
+    if (tr.done || tr.items.length >= PAGE / 3) return Promise.resolve();
+    if (!tr.busy) tr.busy = walk(tr).catch(function () {
+      tr.done = true;
+      if (tr === trail) toast("Naključnih vsebin trenutno ni.");
+    }).then(function () { tr.busy = null; });
+    return Promise.race([tr.busy, new Promise(function (ok) { setTimeout(ok, tr.wait); })]);
+  }
+  function walk(tr) {
+    return (tr.queue ? Promise.resolve(tr.queue) : route()).then(function (q) {
+      tr.queue = q;
+      var why = {}, batch = q.splice(0, BATCH).filter(function (p) { return !followed(p); });
+      if (!batch.length) {
+        if (q.length) return walk(tr);
+        tr.done = true;
+        return;
+      }
+      batch.forEach(function (p) { why[p.channel] = p.note; });
+      return sb.functions.invoke("feed-explore", { body: { channels: Object.keys(why) } }).then(function (r) {
+        if (r.error) throw r.error;
+        var l = r.data.items.sort(function (a, b) { return a.published_at < b.published_at ? 1 : -1; });
+        l.forEach(function (it) { it.why = why[it.source_id]; });
+        tr.items = tr.items.concat(rankClips(l));
+        tr.done = !q.length;
+        if (!l.length && q.length) return walk(tr);
+      });
+    });
+  }
+  // vrstni red kanalov: najprej en klic samo sorodnih, potem mešano
+  function route() {
+    return farPicks().then(function (far) {
+      var near = weave({ near: far.near, top: [] }, []), have = {};
+      var first = near.slice(0, BATCH);
+      first.forEach(function (p) { have[p.channel] = true; });
+      return first.concat(weave({ near: near.slice(BATCH), top: far.top }, catalogPicks())
+        .filter(function (p) { return p.channel && !have[p.channel]; }));
+    });
+  }
+  // predlogi se čez dan malo spremenijo, zato si jih naprava zapomni (prvi prikaz je hitrejši)
+  function farPicks() {
+    var KEY = "feed-far", old = null;
+    try { old = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    if (old && old.uid === uid && Date.now() - old.at < 6 * 36e5) return Promise.resolve(old.far);
+    return fetchPicks().then(function (far) {
+      if (far.near.length) try { localStorage.setItem(KEY, JSON.stringify({ uid: uid, at: Date.now(), far: far })); } catch (e) {}
+      return far;
+    });
+  }
+  // zakaj je naključna objava tu, in gumb za sledenje kanalu
+  function whyRow(it) {
+    var row = el("div", "fd-why");
+    row.appendChild(el("span", "", it.why));
+    var b = el("button", "fd-chip", "Sledi");
+    b.type = "button";
+    function done() { b.textContent = "Sledim"; b.setAttribute("aria-pressed", "true"); b.disabled = true; }
+    b.setAttribute("aria-label", "Sledi kanalu " + it.source + " (" + KIND[it.kind] + ")");
+    b.addEventListener("click", function () {
+      if (adding) return;
+      b.textContent = "Dodajam …";
+      add("https://www.youtube.com/channel/" + it.source_id, it.kind).then(function (ok) {
+        if (ok) done(); else { b.textContent = "Sledi"; toast("Dodajanje ni uspelo."); }
+      });
+    });
+    row.appendChild(b);
+    return row;
+  }
+  $("fdRandom").setAttribute("aria-pressed", String(random));
+  $("fdRandom").addEventListener("click", function () {
+    var b = this;
+    random = !random;
+    try { localStorage.setItem("feed-random", random ? "1" : "0"); } catch (e) {}
+    b.setAttribute("aria-pressed", String(random));
+    b.disabled = true;
+    if (random) { patience = 12000; b.textContent = "Nalagam …"; } // ob vklopu počakaj, da se učinek vidi
+    loadMixed().catch(function () { toast("Feeda ni mogoče naložiti."); }).then(function () {
+      b.disabled = false;
+      b.textContent = "Pokaži tudi naključno";
+    });
+  });
 
   function loadMixed() {
     var t = ++token;
     cursor = { article: null, shorts: null, video: null };
     pool = { article: [], shorts: [], video: [] };
+    trail = random ? { queue: null, items: [], done: false, busy: null, wait: patience } : null;
+    patience = 3500;
     $("fdFilter").hidden = true;
     applyLayout(true);
     return nextMixed().then(function (r) {
@@ -1211,7 +1306,7 @@
       suggest();
       return;
     }
-    if (!hasSubs(v)) { say(EMPTY[v], true); return; }
+    if (!hasSubs(v) && !(v === "shorts" && startShort)) { say(EMPTY[v], true); return; }
     say("Nalagam …");
     // na novo naročene vire je treba najprej prebrati
     var first = stale ? invoke({ action: "refresh" }).then(function () { stale = false; }, function () {}) : Promise.resolve();

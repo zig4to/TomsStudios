@@ -69,9 +69,12 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Napačna zahteva." }, 400); }
   const video = String(body?.video ?? ""), page = String(body?.page ?? "");
   if (!/^[\w-]{11}$/.test(video) || !/^[\w=%-]{0,1000}$/.test(page)) return json({ error: "Napačna zahteva." }, 400);
-  // samo videi iz feeda, da ključ ne postane splošen bralnik YouTuba
-  const { data: known } = await admin.from("feed_items").select("id").eq("video_id", video).limit(1);
-  if (!known?.length) return json({ error: "Tega videa ni več v feedu." });
+  // samo videi iz feeda ali iz naključnih vsebin (feed-explore), da ključ ne postane splošen bralnik YouTuba
+  const [inFeed, random] = await Promise.all([
+    admin.from("feed_items").select("id").eq("video_id", video).limit(1),
+    admin.from("feed_youtube_cache").select("query").like("query", "NEW:%").contains("results", JSON.stringify([{ video_id: video }])).limit(1),
+  ]);
+  if (!inFeed.data?.length && !random.data?.length) return json({ error: "Tega videa ni več v feedu." });
   try { return json(await read(video, page)); } catch (e) {
     console.error("youtube comments", (e as Error)?.message);
     return json({ error: "Komentarjev trenutno ni mogoče naložiti." });

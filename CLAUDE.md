@@ -38,7 +38,7 @@ brez odvisnosti. Podrobnosti (struktura, Šeri, R2, prva nastavitev) so v `READM
   Nova funkcija: vrstica v `hub_settings`, gumb v `index.html`, `HUB_ADDONS.register()` (`addons.js`).
 - **Feed** (`feed.html`, kartica `feed-card.js`, `021_feed.sql`): vsak si izbere vire (YouTube Shorts/videi,
   RSS). Vire bere Edge Function `feed` ob odprtju, brez crona; `feed-search` išče nove vire v imeniku Feedly in
-  (po 1 s premora, ~100 iskanj/dan za vse) prek YouTube Data API: skrivnost `YOUTUBE_API_KEY` v Supabase; z istim ključem `feed-comments` bere komentarje, `feed-suggest` pa priporoča sorodne kanale. Izbor za vse je
+  (po 1 s premora, ~100 iskanj/dan za vse) prek YouTube Data API: skrivnost `YOUTUBE_API_KEY` v Supabase; z istim ključem `feed-comments` bere komentarje, `feed-suggest` pa priporoča sorodne kanale. `feed-explore` (gumb »Pokaži tudi naključno« v Vse) bere njihove zadnje videe iz javnih RSS, brez ključa. Izbor za vse je
   v `feed_sources` (`featured`). Reddit RSS brez prijave ne deluje (404/429); strani, ki bralnik zavrnejo, ne obhajaj.
 - **Push obvestila**: `push.js` (Nastavitve → Obvestila o dogodkih) naroči SW huba z istim VAPID
   javnim ključem kot masCajt in zapiše vrstico v `hub_push_subscriptions` (`016_push.sql`). Pošilja
