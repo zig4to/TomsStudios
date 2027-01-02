@@ -2956,11 +2956,18 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
   box-shadow: var(--shadow);
 }
 .feed-card[hidden] { display: none; }
-.fc-head { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
+.fc-head { display: flex; align-items: center; gap: 6px; }
+.fc-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
+.fc-toggle { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: -4px -6px -4px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-soft); cursor: pointer; }
+.fc-toggle:hover, .fc-toggle:focus-visible { background: var(--surface); color: var(--text); }
+.fc-toggle svg { width: 20px; height: 20px; transform: rotate(180deg); transition: transform .2s ease; }
+.is-closed .fc-toggle svg { transform: none; }
+.feed-card.is-closed .fc-list { display: none; }
+@media (prefers-reduced-motion: reduce) { .fc-toggle svg { transition: none; } }
 .fc-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: #fff; background: linear-gradient(140deg, #f97316, #e11d48); }
 .fc-mark svg { width: 16px; height: 16px; }
 .fc-more { margin-left: auto; font-size: .82rem; color: var(--text-soft); }
-.fc-head:hover .fc-more { color: var(--text); }
+.fc-link:hover .fc-more { color: var(--text); }
 .fc-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; margin-top: 12px; }
 .fc-item { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px; border-radius: 12px; color: var(--text); text-decoration: none; }
 .fc-item:hover, .fc-item:focus-visible { background: var(--surface); outline: none; }

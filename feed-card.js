@@ -16,10 +16,26 @@
   var chat = document.getElementById("chatMini");
   var wide = window.matchMedia("(min-width: 1000px)");
 
+  var CLOSED_KEY = "feed-card-closed";
+  var closed = false;
+  try { closed = localStorage.getItem(CLOSED_KEY) === "1"; } catch (e) {}
+
+  function setClosed(v) {
+    closed = v;
+    box.classList.toggle("is-closed", v);
+    var b = box.querySelector(".fc-toggle");
+    if (b) {
+      b.setAttribute("aria-expanded", String(!v));
+      b.title = v ? "Razširi" : "Skrči";
+      b.setAttribute("aria-label", b.title + " Feed");
+    }
+    fit();
+  }
+
   function fit() {
     var big = chat && chat.classList.contains("is-expanded");
     if (big) return; // razširjen klepet je čez cel zaslon
-    var h = wide.matches && chat && !chat.hidden ? chat.offsetHeight : 0;
+    var h = !closed && wide.matches && chat && !chat.hidden ? chat.offsetHeight : 0;
     box.style.height = h ? Math.max(h, 280) + "px" : "";
   }
   function place() {
@@ -39,8 +55,16 @@
 
   function build() {
     box.innerHTML =
-      '<a class="fc-head" href="feed.html"><span class="fc-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg></span>' +
-      '<strong>Feed</strong><span class="fc-more">Odpri</span></a><div class="fc-list"></div>';
+      '<div class="fc-head"><a class="fc-link" href="feed.html"><span class="fc-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg></span>' +
+      '<strong>Feed</strong><span class="fc-more">Odpri</span></a>' +
+      '<button class="fc-toggle" type="button" aria-controls="fcList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>' +
+      '<div class="fc-list" id="fcList"></div>';
+    setClosed(closed);
+    box.querySelector(".fc-toggle").addEventListener("click", function () {
+      height.release();
+      setClosed(!closed);
+      try { localStorage.setItem(CLOSED_KEY, closed ? "1" : "0"); } catch (e) {}
+    });
   }
 
   function render(items) {
