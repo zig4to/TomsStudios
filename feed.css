@@ -166,3 +166,4 @@ body.feed-page {
 .fd-rows div { flex: none; display: flex; gap: 6px; }
 .fd-chip[aria-pressed="true"] { background: #15803d; border-color: transparent; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .fd-slide.is-live img { transition: none; } }
+.fd-tube { display: block; width: 100%; margin: 0 0 20px; }

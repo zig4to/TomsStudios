@@ -439,7 +439,7 @@
   var adding = false;
 
   function plain(s) { return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
-  function isLink(v) { return /^https?:\/\//i.test(v) || /^@[\w.-]+$/.test(v) || (!/\s/.test(v) && /^[^/]+\.[a-z]{2,}(\/|$)/i.test(v)); }
+  function isLink(v) { return /^https?:\/\//i.test(v) || (!/\s/.test(v) && /^[^/]+\.[a-z]{2,}(\/|$)/i.test(v)); }
   function bare(url) { return url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""); }
   function tell(text, error) { msg.textContent = text; msg.classList.toggle("is-error", !!error); }
 
@@ -466,28 +466,28 @@
     section("V izboru", order.map(function (k) { return sourceRow(groups[k]); }));
 
     if (v.length < 2) return;
-    if (found.q !== v) { results.appendChild(el("p", "fd-add-msg", "Iščem še drugje …")); return; }
-    if (found.error) results.appendChild(el("p", "fd-add-msg", found.error));
-    var other = found.rows.filter(function (r) { return !have[bare(r.url)]; });
-    section("Drugi viri", other.map(foundRow));
-    var t = tube[v];
+    // YouTube je nad ostalimi zadetki, da ga ni treba iskati na dnu
+    var t = tube[v], shown = {};
     if (t && t.rows) {
-      var shown = {};
-      other.forEach(function (r) { shown[r.url] = true; });
-      var more = t.rows.filter(function (r) { return !have[bare(r.url)] && !shown[r.url]; });
-      section("YouTube", more.map(foundRow));
-      if (!more.length) results.appendChild(el("p", "fd-add-msg", "Na YouTubu ni drugih kanalov s tem imenom."));
-      return;
+      var hits = t.rows.filter(function (r) { shown[r.url] = true; return !have[bare(r.url)]; });
+      section("YouTube", hits.map(foundRow));
+      if (!hits.length) results.appendChild(el("p", "fd-add-msg", "Na YouTubu ni drugih kanalov s tem imenom."));
+    } else {
+      if (t && t.error) results.appendChild(el("p", "fd-add-msg is-error", t.error));
+      var b = el("button", "fd-btn fd-tube", t && t.busy ? "Iščem na YouTubu …" : "Išči »" + v + "« na YouTubu");
+      b.type = "button";
+      b.disabled = !!(t && t.busy);
+      b.addEventListener("click", function () { searchTube(v); });
+      results.appendChild(b);
     }
-    if (!order.length && !other.length && !found.error) results.appendChild(el("p", "fd-add-msg", "Tu ni zadetkov."));
-    if (t && t.error) results.appendChild(el("p", "fd-add-msg is-error", t.error));
-    var b = el("button", "fd-btn fd-more", t && t.busy ? "Iščem na YouTubu …" : "Išči na YouTubu");
-    b.type = "button";
-    b.disabled = !!(t && t.busy);
-    b.addEventListener("click", function () { searchTube(v); });
-    results.appendChild(b);
+
+    if (found.q !== v) { results.appendChild(el("p", "fd-add-msg", "Iščem še drugje …")); return; }
+    if (found.error) { results.appendChild(el("p", "fd-add-msg", found.error)); return; }
+    section("Drugi viri", found.rows.filter(function (r) { return !have[bare(r.url)] && !shown[r.url]; }).map(foundRow));
   }
+  // Dnevnih iskanj je malo (~100 za vse), zato samo na gumb, Enter ali kadar drugje ni ničesar.
   function searchTube(v) {
+    if (tube[v] && (tube[v].busy || tube[v].rows)) return;
     tube[v] = { busy: true };
     renderResults();
     sb.functions.invoke("feed-search", { body: { query: v, youtube: true } }).then(function (r) {
@@ -527,6 +527,9 @@
       if (input.value.trim() !== v) return; // medtem je vpisano že kaj drugega
       found = { q: v, rows: r.rows || [], error: r.error || null };
       renderResults();
+      if (v.length >= 3 && !tube[v] && !results.querySelector(".fd-rows")) {
+        timer = setTimeout(function () { if (input.value.trim() === v) searchTube(v); }, 900);
+      }
     });
   }
 
@@ -563,7 +566,8 @@
   $("fdAdd").addEventListener("submit", function (e) {
     e.preventDefault();
     var v = input.value.trim();
-    if (v && isLink(v) && !adding) add(v);
+    if (!v || adding) return;
+    if (isLink(v)) add(v); else if (v.length >= 2) searchTube(v);
   });
 
   /* ---------- Pogledi ---------- */
