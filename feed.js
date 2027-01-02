@@ -990,7 +990,8 @@
   var morePicks = false;   // strežnik ima morda še kaj (na klic obdela le nekaj kanalov)
   var loadingPicks = false;
 
-  function pickKey(p) { return p.channel || p.source.id; }
+  // predlog je kanal (channel), vir iz izbora (source) ali stran iz imenika (url = RSS)
+  function pickKey(p) { return p.channel || (p.source ? p.source.id : bare(p.url)); }
   var shownMem = memory("feed-suggest-shown");
   var counted = {};        // že šteti v tem obisku
   function rankPicks(l) { return rank(l, pickKey, function (p) { return p.note; }, shownMem, .3); }
@@ -1021,13 +1022,27 @@
     }
     return out;
   }
+  // kanali in strani vsak s svojim razmerjem, nato izmenično (Viri pokaže samo en del)
+  function weaveAll(far, local) {
+    var a = weave(far, local.filter(function (p) { return p.channel; }));
+    var b = weave(far.sites || { near: [], top: [] }, local.filter(function (p) { return !p.channel; })), out = [];
+    while (a.length || b.length) out = out.concat(a.splice(0, 1), b.splice(0, 1));
+    return out;
+  }
   function fetchPicks() {
     return sb.functions.invoke("feed-suggest", { body: {} }).then(function (r) {
       if (r.error) throw r.error;
       function pickOf(x) {
         return { title: x.title, note: x.why ? "Podobno kot " + x.why : "Priljubljeno na YouTubu", image: x.image, channel: x.url.split("/channel/")[1] };
       }
-      return { near: (r.data.results || []).map(pickOf), top: (r.data.popular || []).map(pickOf) };
+      function siteOf(x) {
+        return { title: x.title, note: x.why ? "Podobno kot " + x.why : "Priljubljena stran", image: x.image, url: x.url };
+      }
+      var s = r.data.sites || { near: [], top: [] };
+      return {
+        near: (r.data.results || []).map(pickOf), top: (r.data.popular || []).map(pickOf),
+        sites: { near: s.near.map(siteOf), top: s.top.map(siteOf) }
+      };
     });
   }
   function catalogPicks() {
@@ -1054,11 +1069,11 @@
     renderSuggest();
     fetchPicks().then(function (far) {
       if (t !== token) return;
-      picks = weave(far, local);
+      picks = weaveAll(far, local);
     }).catch(function () {
       if (t !== token) return;
       morePicks = false;
-      picks = weave({ near: [], top: [] }, local);
+      picks = weaveAll({ near: [], top: [] }, local);
     }).then(function () {
       if (t !== token) return;
       loadingPicks = false;
@@ -1086,8 +1101,15 @@
   function pickRow(p) {
     var li = rowBase(p.title, p.note, p.image);
     if (p.channel) channelChips(li, p.title, p.channel, sources.filter(function (s) { return s.channel_id === p.channel; }));
-    else li.lastChild.appendChild(subChip(p.source));
+    else {
+      var s = p.source || siteSource(p);
+      li.lastChild.appendChild(s ? subChip(s) : addChip("Naroči", p.title, p.url));
+    }
     return li;
+  }
+  // stran iz imenika, ki je medtem že med viri (naslov RSS se po dodajanju lahko malo spremeni)
+  function siteSource(p) {
+    return sources.filter(function (s) { return !s.channel_id && (bare(s.feed_url) === bare(p.url) || s.id === p.added); })[0];
   }
   function pickInPart(p) { return inPart(p.channel); }
   function renderSuggest() {
@@ -1128,12 +1150,12 @@
   }
   function tipsOn() { return Date.now() - startedAt < TIP_DAYS * 864e5; }
   function followed(p) {
-    return sources.some(function (s) { return subs[s.id] && (p.channel ? s.channel_id === p.channel : s.id === p.source.id); });
+    return sources.some(function (s) { return subs[s.id] && (p.channel ? s.channel_id === p.channel : s === (p.source || siteSource(p)) || (!!p.source && s.id === p.source.id)); });
   }
   function nextTip() {
     if (!tipPool) {
       var local = catalogPicks();
-      tipPool = fetchPicks().catch(function () { return { near: [], top: [] }; }).then(function (far) { return weave(far, local); });
+      tipPool = fetchPicks().catch(function () { return { near: [], top: [] }; }).then(function (far) { return weaveAll(far, local); });
     }
     return tipPool.then(function (l) {
       var p = l.filter(function (x) { return !tipUsed[pickKey(x)] && !followed(x); })[0];
@@ -1176,6 +1198,9 @@
     var ul = el("ul", "fd-rows");
     ul.appendChild(pickRow(p));
     box.appendChild(ul);
+  }
+  function tipNow() {
+    return Array.prototype.map.call(document.querySelectorAll("#fdList .fd-tip"), function (b) { return b._pick; }).filter(Boolean);
   }
   function refreshTips() {
     Array.prototype.forEach.call(document.querySelectorAll("#fdList .fd-tip"), function (b) { if (b._pick) fillTip(b); });
@@ -1298,7 +1323,11 @@
     tell("Dodajam vir …");
     return invoke({ action: "add", input: value, kind: kind }).then(function (r) {
       if (r.error) { tell(r.error, true); toast(r.error); return false; }
+      var had = {};
+      sources.forEach(function (s) { if (subs[s.id]) had[s.id] = true; });
       return loadSources().then(function () {
+        var fresh = sources.filter(function (s) { return subs[s.id] && !had[s.id] && !s.channel_id; })[0];
+        if (fresh) picks.concat(tipNow()).forEach(function (p) { if (p.url === value) p.added = fresh.id; });
         if (isLink(input.value.trim())) input.value = "";
         tell("Dodano: " + r.title + (kind ? " (" + KIND[kind] + ")" : ""));
         if (view === "viri") setPart(kind || /^@|youtu\.?be/i.test(value) ? "tube" : "article"); // pokaži, kamor je bil dodan

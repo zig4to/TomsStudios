@@ -1,5 +1,6 @@
-// Edge Function `feed-suggest`: priporočeni YouTube kanali glede na uporabnikove naročnine (feed.html → Viri).
-// {} → { results: [{ title, url, image, why }], popular: [{ title, url, image }] }
+// Edge Function `feed-suggest`: priporočeni YouTube kanali in strani s članki glede na uporabnikove naročnine (feed.html → Viri).
+// {} → { results: [{ title, url, image, why }], popular: [{ title, url, image }],
+//        sites: { near: [{ title, url, image, why }], top: [{ title, url, image }] } }  (url = RSS)
 // Za vsak naročen kanal poišče sorodne: kanale, ki jih priporoča sam, in kanale s podobnimi videi.
 // Iskanje videov porablja dnevno količino (~100/dan za vse), zato se sorodni kanali 30 dni berejo iz
 // feed_youtube_cache (query = "similar2:<kanal>"), na klic pa se na novo obdelajo največ NEW_PER_CALL.
@@ -178,6 +179,111 @@ async function popular() {
     .map(({ row }) => ({ title: row.title, url: "https://www.youtube.com/channel/" + row.id, image: row.image }));
 }
 
+/* ---------- Strani s članki: javni imenik Feedly po temah ---------- */
+
+const SITES_DAYS = 7;
+const SITES_NEW = 6;         // novih iskanj na klic; Feedly pri več hkratnih vrne 429
+// zvrst v feed_sources → teme v imeniku (# = oznaka, brez = slovensko iskanje)
+const TOPICS: Record<string, string[]> = {
+  "Tehnologija in igre": ["#tech", "#gaming", "tehnologija"],
+  "Znanost": ["#science", "#space", "#physics", "znanost"],
+  "Gore in narava": ["#outdoors", "#climbing", "#nature", "#travel"],
+  "Šport": ["#sports", "#football", "šport"],
+  "Glasba in kultura": ["#music", "#culture", "#film", "#books"],
+  "Hrana": ["#food", "#cooking", "recepti"],
+  "Zabava in humor": ["#entertainment", "#comics", "zabava"],
+  "Gospodarstvo": ["#business", "#finance", "#economics", "gospodarstvo"],
+  "Svet": ["#news", "#world", "#politics", "svet"],
+  "Slovenija": ["slovenija", "novice"],
+};
+const WIDE = ["#news", "#tech", "#science", "#design", "#photography", "#travel", "#history", "#business", "#food", "#culture"];
+
+type Site = { title: string; url: string; image: string | null; base: string };
+
+// ime strani brez poddomene in končnice: feeds.bbci.co.uk → bbc
+function base(raw: string): string {
+  try {
+    const p = new URL(raw).hostname.split(".").slice(0, -1);
+    if (p.length > 1 && /^(com?|org|net)$/.test(p[p.length - 1])) p.pop();
+    return p[p.length - 1].replace(/^bbci$/, "bbc");
+  } catch { return ""; }
+}
+// deno-lint-ignore no-explicit-any
+async function feedly(query: string): Promise<any[]> {
+  const res = await fetch("https://cloud.feedly.com/v3/search/feeds?count=30&query=" + encodeURIComponent(query) + (query[0] === "#" ? "" : "&locale=sl"), {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; FeedReader/1.0)" }, signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return (await res.json()).results ?? [];
+}
+async function byTopic(query: string): Promise<Site[]> {
+  const local = query[0] !== "#", out: Site[] = [];
+  for (const r of await feedly(query)) {
+    const url = String(r.feedId ?? "").replace(/^feed\//, ""), home = r.website || url;
+    if (!/^https?:\/\//.test(url) || /(youtube|reddit|feedburner)\.com|news\.google/.test(new URL(home).hostname)) continue;
+    if (r.language !== (local ? "sl" : "en") || Number(r.subscribers) < (local ? 10 : 2000)) continue;
+    if (!r.lastUpdated || Date.now() - r.lastUpdated > 45 * DAY) continue; // ugasnjene strani
+    const title = String(r.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120), b = base(home);
+    if (!title || !b || out.some((o) => o.base === b)) continue;
+    out.push({ title, url, base: b, image: "https://www.google.com/s2/favicons?sz=64&domain=" + new URL(home).hostname.replace(/^www\./, "") });
+  }
+  return out;
+}
+// oznake strani, ki jo je uporabnik dodal sam in nima naše zvrsti
+async function ownTopics(url: string): Promise<string[]> {
+  const b = base(url), r = (await feedly(new URL(url).hostname.replace(/^(www|feeds|rss)\./, ""))).find((x) => base(x.website || "") === b && x.topics?.length);
+  return (r?.topics ?? []).slice(0, 2).map((x: string) => "#" + x);
+}
+// vrstice feed_youtube_cache »SITES:<iskanje>«
+async function cached<T>(keys: string[], read: (q: string) => Promise<T>): Promise<Map<string, T>> {
+  const { data } = await admin.from("feed_youtube_cache").select("query, results, created_at").in("query", keys.map((k) => "SITES:" + k));
+  const out = new Map<string, T>((data ?? []).map((r) => [r.query.slice(6), r.results as T]));
+  const fresh = new Set((data ?? []).filter((r) => Date.now() - Date.parse(r.created_at) < SITES_DAYS * DAY).map((r) => r.query.slice(6)));
+  await Promise.all(keys.filter((k) => !fresh.has(k)).slice(0, SITES_NEW).map(async (k) => {
+    try {
+      out.set(k, await read(k));
+      await admin.from("feed_youtube_cache").upsert({ query: "SITES:" + k, results: out.get(k), user_id: null, created_at: new Date().toISOString() });
+    } catch (e) { console.warn("feedly", k, (e as Error)?.message); } // ostane stari seznam
+  }));
+  return out;
+}
+const some = <T>(l: T[]) => l.map((x) => ({ x, n: Math.random() })).sort((a, b) => a.n - b.n).map((y) => y.x);
+
+async function sites(uid: string) {
+  const [mine, all] = await Promise.all([
+    admin.from("feed_subs").select("feed_sources!inner(kind, title, category, feed_url, featured)").eq("user_id", uid),
+    admin.from("feed_sources").select("feed_url").eq("kind", "article").eq("featured", true),
+  ]);
+  if (mine.error) throw mine.error;
+  // deno-lint-ignore no-explicit-any
+  const subs = (mine.data ?? []).map((s: any) => s.feed_sources), own = subs.filter((s) => s.kind === "article");
+  const known = new Set([...(all.data ?? []), ...own].map((s) => base(s.feed_url))); // izbor predlaga stran sama
+
+  const why = new Map<string, string>(); // tema → naročen vir; strani s članki imajo prednost pred kanali
+  for (const s of [...own, ...subs]) for (const q of some(TOPICS[s.category] ?? [])) if (!why.has(q)) why.set(q, s.title);
+  const added = some(own.filter((s) => !TOPICS[s.category])).slice(0, 5);
+  const tags = await cached(added.map((s) => s.feed_url), ownTopics);
+  for (const s of added) for (const q of tags.get(s.feed_url) ?? []) if (!why.has(q)) why.set(q, s.title);
+
+  const near = some([...why.keys()]).sort((a, b) => Number(b[0] !== "#") - Number(a[0] !== "#")).slice(0, 12);
+  const wide = some(WIDE.filter((q) => !why.has(q))).slice(0, 4);
+  const found = await cached([...near, ...wide], byTopic);
+  const used = new Set(known);
+  const take = (qs: string[], max: number) => { // izmenično po temah, znotraj teme bolj brane prej
+    const lanes = qs.map((q) => ({ q, l: [...(found.get(q) ?? [])] })), out: (Omit<Site, "base"> & { why?: string })[] = [];
+    while (out.length < max && lanes.some((x) => x.l.length)) {
+      for (const { q, l } of lanes) {
+        const s = l.shift();
+        if (!s || used.has(s.base)) continue;
+        used.add(s.base);
+        out.push({ title: s.title, url: s.url, image: s.image, why: why.get(q) });
+      }
+    }
+    return out.slice(0, max);
+  };
+  return { near: take(near, 40), top: take(wide, 20) };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Napačna metoda." }, 405);
@@ -186,8 +292,11 @@ Deno.serve(async (req) => {
   const { data: blocked, error: be } = await admin.from("blocked_users").select("user_id").eq("user_id", who.user.id).maybeSingle();
   if (be || blocked) return json({ error: "Ni dovoljeno." }, 403);
   try {
-    const [results, top] = await Promise.all([suggest(who.user.id), popular()]);
-    return json({ results, popular: top });
+    const [results, top, articles] = await Promise.all([
+      suggest(who.user.id), popular(),
+      sites(who.user.id).catch((e) => { console.error("sites", (e as Error)?.message); return { near: [], top: [] }; }),
+    ]);
+    return json({ results, popular: top, sites: articles });
   } catch (e) {
     console.error(e);
     return json({ error: "Priporočil trenutno ni." }, 500);
