@@ -309,3 +309,10 @@ body.feed-page {
 @keyframes fd-from-right { from { transform: translateX(70px); opacity: 0; } }
 @keyframes fd-from-left { from { transform: translateX(-70px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .fd-main { transition: none; } .fd-main.from-right, .fd-main.from-left { animation-duration: .01s; } }
+/* priporočilo med objavami */
+.fd-tip { grid-column: 1 / -1; padding: 12px 16px 6px; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--surface-solid); }
+.is-list .fd-tip, .is-titles .fd-tip { margin: 16px 0; }
+.fd-tip-head { display: flex; align-items: center; justify-content: space-between; font-size: .86rem; color: var(--text-soft); }
+.fd-tip-head .fd-ic { width: 32px; height: 32px; margin-right: -6px; background: none; color: var(--text-soft); }
+.fd-tip .fd-rows { margin: 0; }
+.fd-tip .fd-rows li { border-bottom: 0; }

@@ -641,7 +641,11 @@
   function renderList(add, all) {
     var box = $("fdList");
     if (!add) { stop(); box.innerHTML = ""; }
-    (add || all || items).forEach(function (it) { box.appendChild(card(it)); });
+    if (!add) listed = 0;
+    (add || all || items).forEach(function (it) {
+      box.appendChild(card(it));
+      if (++listed % TIP_EVERY === 0 && tipsOn()) box.appendChild(tip());
+    });
     pickSoon();
   }
   function loadList(kind) {
@@ -728,13 +732,14 @@
   function loadSources() {
     return Promise.all([
       sb.from("feed_sources").select("id, kind, title, category, channel_id, featured, feed_url, image").order("title"),
-      sb.from("feed_subs").select("source_id")
+      sb.from("feed_subs").select("source_id, created_at")
     ]).then(function (r) {
       if (r[0].error) throw r[0].error;
       if (r[1].error) throw r[1].error;
       sources = r[0].data;
       subs = {};
       r[1].data.forEach(function (s) { subs[s.source_id] = true; });
+      noteStart(r[1].data);
     });
   }
 
@@ -946,6 +951,12 @@
       renderSuggest();
     });
   }
+  function pickRow(p) {
+    var li = rowBase(p.title, p.note, p.image);
+    if (p.channel) channelChips(li, p.title, p.channel, sources.filter(function (s) { return s.channel_id === p.channel; }));
+    else li.lastChild.appendChild(subChip(p.source));
+    return li;
+  }
   function renderSuggest() {
     var box = $("fdSuggest");
     box.innerHTML = "";
@@ -955,12 +966,7 @@
     var ul = el("ul", "fd-rows");
     var now = picks.slice(0, shownPicks);
     countShown(now);
-    now.forEach(function (p) {
-      var li = rowBase(p.title, p.note, p.image);
-      if (p.channel) channelChips(li, p.title, p.channel, sources.filter(function (s) { return s.channel_id === p.channel; }));
-      else li.lastChild.appendChild(subChip(p.source));
-      ul.appendChild(li);
-    });
+    now.forEach(function (p) { ul.appendChild(pickRow(p)); });
     box.appendChild(ul);
     if (picks.length <= shownPicks && !morePicks) return;
     var b = el("button", "fd-btn fd-more", loadingPicks ? "Nalagam …" : "Pokaži več");
@@ -968,6 +974,78 @@
     b.disabled = loadingPicks;
     b.addEventListener("click", showMorePicks);
     box.appendChild(b);
+  }
+
+  /* ---------- Priporočilo med objavami ----------
+     Prvih TIP_DAYS dni od prve naročnine je v Vse, Videi in Članki po vsakih TIP_EVERY objavah
+     kartica z enim priporočenim virom (isti predlogi in pravila kot zgoraj). */
+  var TIP_DAYS = 10, TIP_EVERY = 20;
+  var START_KEY = "feed-start";
+  var startedAt = Date.now();
+  var listed = 0;          // objav v odprtem seznamu
+  var tipPool = null;      // obljuba s seznamom predlogov
+  var tipUsed = {};
+
+  // prva naročnina; naprava si jo zapomni, če jo uporabnik pozneje odstrani
+  function noteStart(rows) {
+    var saved = 0;
+    try { saved = Number(localStorage.getItem(START_KEY)) || 0; } catch (e) {}
+    startedAt = rows.reduce(function (m, r) { return Math.min(m, Date.parse(r.created_at) || m); }, saved || Date.now());
+    if (rows.length && startedAt !== saved) try { localStorage.setItem(START_KEY, String(startedAt)); } catch (e) {}
+  }
+  function tipsOn() { return Date.now() - startedAt < TIP_DAYS * 864e5; }
+  function followed(p) {
+    return sources.some(function (s) { return subs[s.id] && (p.channel ? s.channel_id === p.channel : s.id === p.source.id); });
+  }
+  function nextTip() {
+    if (!tipPool) {
+      var local = catalogPicks();
+      tipPool = fetchPicks().catch(function () { return { near: [], top: [] }; }).then(function (far) { return weave(far, local); });
+    }
+    return tipPool.then(function (l) {
+      var p = l.filter(function (x) { return !tipUsed[pickKey(x)] && !followed(x); })[0];
+      if (p) tipUsed[pickKey(p)] = true;
+      return p;
+    });
+  }
+  function tip() {
+    var box = el("aside", "fd-tip");
+    box.hidden = true;
+    nextTip().then(function (p) {
+      if (!p) { box.remove(); return; }
+      box._pick = p;
+      fillTip(box);
+      box.hidden = false;
+      // kot prikazano šteje šele, ko jo uporabnik res vidi
+      if (!window.IntersectionObserver) return;
+      var eye = new IntersectionObserver(function (e) {
+        if (!e[0].isIntersecting) return;
+        eye.disconnect();
+        shownMem.count([pickKey(p)]);
+      }, { threshold: .6 });
+      eye.observe(box);
+    });
+    return box;
+  }
+  function fillTip(box) {
+    var p = box._pick;
+    box.innerHTML = "";
+    var head = el("div", "fd-tip-head");
+    head.appendChild(el("b", "", "Priporočeno za sledenje"));
+    var x = el("button", "fd-ic");
+    x.type = "button";
+    x.innerHTML = ICON.close;
+    x.title = "Skrij";
+    x.setAttribute("aria-label", "Skrij priporočilo " + p.title);
+    x.addEventListener("click", function () { box.remove(); });
+    head.appendChild(x);
+    box.appendChild(head);
+    var ul = el("ul", "fd-rows");
+    ul.appendChild(pickRow(p));
+    box.appendChild(ul);
+  }
+  function refreshTips() {
+    Array.prototype.forEach.call(document.querySelectorAll("#fdList .fd-tip"), function (b) { if (b._pick) fillTip(b); });
   }
 
   /* ---------- Iskanje in dodajanje virov ---------- */
@@ -1091,6 +1169,7 @@
         renderSources();
         renderSuggest();
         renderResults();
+        refreshTips();
         return true;
       });
     }).catch(function () {
