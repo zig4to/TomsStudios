@@ -2946,7 +2946,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
 
-/* ---------- Kartica Feed (pod aplikacijami) ---------- */
+/* ---------- Kartica Feed (računalnik: nad klepetom, telefon: pod aplikacijami; feed-card.js) ---------- */
 .feed-card {
   margin-top: clamp(18px, 2.6vw, 28px);
   padding: 14px;
@@ -2970,3 +2970,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-mini-list::-webkit-scrol
 .fc-body b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .88rem; font-weight: 600; line-height: 1.3; }
 .fc-body small { font-size: .74rem; color: var(--text-soft); }
 .fc-empty { color: var(--text-soft); font-size: .9rem; }
+.hub-apps .fc-item:nth-child(n + 5) { display: none; }
+.hub-side .feed-card:not([hidden]) { display: flex; flex-direction: column; margin: 0 0 clamp(14px, 2vw, 22px); padding: 16px 16px 14px; }
+.hub-side .fc-head { flex: none; font-size: 1.05rem; }
+.hub-side .fc-mark { width: 32px; height: 32px; border-radius: 11px; }
+.hub-side .fc-list { flex: 1; min-height: 0; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 12px -6px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
