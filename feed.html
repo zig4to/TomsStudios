@@ -49,6 +49,7 @@
       <div class="fd-info">
         <div class="fd-info-text"><b id="fdTitle"></b><small id="fdSource"></small></div>
         <button type="button" id="fdSound" class="fd-ic" aria-pressed="false"></button>
+        <button type="button" id="fdComments" class="fd-ic" aria-label="Komentarji" title="Komentarji"></button>
         <button type="button" id="fdShare" class="fd-ic" aria-label="Pošlji v klepet" title="Pošlji v klepet"></button>
         <a id="fdOpen" class="fd-ic" target="_blank" rel="noopener noreferrer" aria-label="Odpri v YouTube" title="Odpri v YouTube"></a>
       </div>
@@ -77,6 +78,22 @@
       <div id="fdCatalog"></div>
     </section>
   </main>
+
+  <!-- Komentarji z YouTuba (samo branje) -->
+  <div class="fd-com" id="fdCom" hidden>
+    <section class="fd-com-box" role="dialog" aria-modal="true" aria-labelledby="fdComTitle">
+      <header>
+        <h2 id="fdComTitle">Komentarji</h2>
+        <a id="fdComOpen" target="_blank" rel="noopener noreferrer">Odpri v YouTube</a>
+        <button type="button" id="fdComClose" class="fd-ic" aria-label="Zapri komentarje" title="Zapri"></button>
+      </header>
+      <div class="fd-com-scroll">
+        <ul id="fdComList"></ul>
+        <p id="fdComNote" role="status"></p>
+        <button type="button" class="fd-btn fd-more" id="fdComMore" hidden>Pokaži več</button>
+      </div>
+    </section>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>

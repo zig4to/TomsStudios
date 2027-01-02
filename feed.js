@@ -26,11 +26,16 @@
   var ICON = {
     on: ic(SPEAKER + '<path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/>'),
     off: ic(SPEAKER + '<path d="m22 9-6 6"/><path d="m16 9 6 6"/>'),
-    chat: ic('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>'),
+    chat: ic('<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>'),
+    comments: ic('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>'),
+    close: ic('<path d="M18 6 6 18M6 6l12 12"/>'),
+    like: ic('<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>'),
     open: ic('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')
   };
   $("fdShare").innerHTML = ICON.chat;
   $("fdOpen").innerHTML = ICON.open;
+  $("fdComments").innerHTML = ICON.comments;
+  $("fdComClose").innerHTML = ICON.close;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -93,6 +98,75 @@
     });
   }
   function hasSubs(kind) { return sources.some(function (s) { return (kind === "vse" || s.kind === kind) && subs[s.id]; }); }
+
+  /* ---------- Komentarji (Edge Function feed-comments) ---------- */
+
+  var com = null;          // odprta plošča: { video, next, back }
+
+  function showComments(it, button) {
+    if (!it || com) return;
+    com = { video: it.video_id, next: null, back: button };
+    $("fdComOpen").href = "https://www.youtube.com/watch?v=" + it.video_id;
+    $("fdComList").innerHTML = "";
+    $("fdCom").hidden = false;
+    history.pushState({ comments: true }, ""); // gumb nazaj na telefonu zapre ploščo
+    $("fdComClose").focus();
+    loadComments();
+  }
+  function hideComments() {
+    if (!com) return;
+    var b = com.back;
+    com = null;
+    $("fdCom").hidden = true;
+    if (b && b.isConnected) b.focus({ preventScroll: true });
+  }
+  function loadComments() {
+    var c = com, more = $("fdComMore"), msg = $("fdComNote");
+    more.hidden = true;
+    msg.textContent = "Nalagam …";
+    sb.functions.invoke("feed-comments", { body: { video: c.video, page: c.next || "" } }).then(function (r) {
+      if (r.error) throw r.error;
+      if (com !== c) return;
+      if (r.data.error) { msg.textContent = r.data.error; return; }
+      r.data.comments.forEach(function (k) { $("fdComList").appendChild(comment(k)); });
+      c.next = r.data.next;
+      more.hidden = !c.next;
+      msg.textContent = $("fdComList").children.length ? "" : "Komentarjev še ni.";
+    }).catch(function () {
+      if (com !== c) return;
+      msg.textContent = "Komentarjev ni mogoče naložiti.";
+      more.hidden = false;
+    });
+  }
+  function comment(k) {
+    var li = el("li"), name = k.author.replace(/^@/, "");
+    var face = el("i", "fd-face", name.charAt(0).toUpperCase());
+    face.setAttribute("aria-hidden", "true");
+    if (k.avatar) face.appendChild(picture(k.avatar));
+    li.appendChild(face);
+    var d = el("div");
+    d.appendChild(el("small", "", k.author + " · " + ago(k.at)));
+    d.appendChild(el("p", "", k.text));
+    if (k.likes || k.replies) {
+      var foot = el("small", "fd-com-foot");
+      if (k.likes) {
+        var l = el("span");
+        l.innerHTML = ICON.like;
+        l.title = "Všečki";
+        l.appendChild(document.createTextNode(k.likes.toLocaleString("sl")));
+        foot.appendChild(l);
+      }
+      if (k.replies) foot.appendChild(el("span", "", "Odgovori: " + k.replies.toLocaleString("sl")));
+      d.appendChild(foot);
+    }
+    li.appendChild(d);
+    return li;
+  }
+  $("fdComMore").addEventListener("click", loadComments);
+  $("fdComClose").addEventListener("click", function () { history.back(); });
+  $("fdCom").addEventListener("click", function (e) { if (e.target === this) history.back(); });
+  window.addEventListener("popstate", hideComments);
+  document.addEventListener("keydown", function (e) { if (com && e.key === "Escape") history.back(); });
 
   /* ---------- Shorts ---------- */
 
@@ -259,7 +333,7 @@
     if (view === "shorts" && at >= 0) rail.scrollTop = at * rail.clientHeight;
   });
   document.addEventListener("keydown", function (e) {
-    if (view !== "shorts" || !shorts.length || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (com || view !== "shorts" || !shorts.length || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest && e.target.closest("button, a") && (e.key === " " || e.key === "Enter")) return;
     if (e.key === "ArrowDown" || e.key === "PageDown") go(at + 1);
     else if (e.key === "ArrowUp" || e.key === "PageUp") go(at - 1);
@@ -271,6 +345,7 @@
   document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); });
   $("fdSound").addEventListener("click", function () { setSound(!sound); });
   $("fdShare").addEventListener("click", function () { share(shorts[at]); });
+  $("fdComments").addEventListener("click", function () { showComments(shorts[at], this); });
 
   function renderShorts(items) {
     shorts = mix(items.filter(function (i) { return /^[\w-]{11}$/.test(i.video_id || ""); }));
@@ -452,6 +527,13 @@
       out.title = "Odpri v YouTube";
       out.setAttribute("aria-label", "Odpri v YouTube: " + it.title);
       meta.appendChild(out);
+      var talk = el("button", "fd-ic");
+      talk.type = "button";
+      talk.innerHTML = ICON.comments;
+      talk.title = "Komentarji";
+      talk.setAttribute("aria-label", "Komentarji: " + it.title);
+      talk.addEventListener("click", function () { showComments(it, talk); });
+      meta.appendChild(talk);
     }
     var b = el("button", "fd-ic");
     b.type = "button";
