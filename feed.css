@@ -217,18 +217,19 @@ body.feed-page {
   .fd-sources:has(#fdSuggest:not([hidden])) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 320px;
-    grid-template-rows: auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto 1fr;
     column-gap: 36px;
     max-width: 1100px;
   }
   .fd-sources > * { grid-column: 1; min-width: 0; }
   #fdAdd { grid-row: 1; }
   #fdResults { grid-row: 2; }
-  #fdCats { grid-row: 3; }
-  #fdCatalog { grid-row: 4; }
+  #fdPart { grid-row: 3; }
+  #fdCats { grid-row: 4; }
+  #fdCatalog { grid-row: 5; }
   #fdSuggest {
     grid-column: 2;
-    grid-row: 1 / 5;
+    grid-row: 1 / 6;
     align-self: start;
     position: sticky;
     top: 0;
@@ -322,3 +323,8 @@ body.feed-page {
 .fd-top .fd-filter { margin-bottom: 0; }
 .fd-why { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: .8rem; color: var(--text-soft); }
 .fd-why .fd-chip { padding: 5px 12px; font-size: .8rem; }
+/* Viri: YouTube kanali | Strani s članki */
+.fd-part { display: flex; gap: 4px; margin-bottom: 18px; padding: 4px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface-solid); }
+.fd-part button { flex: 1; padding: 9px 12px; border: 0; border-radius: 999px; background: none; color: var(--text-soft); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.fd-part button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.fd-part button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

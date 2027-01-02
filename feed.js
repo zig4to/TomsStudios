@@ -75,6 +75,7 @@
     note.appendChild(el("br"));
     var a = el("a", "", "Izberi vire");
     a.href = "#viri";
+    a.addEventListener("click", function () { if (view !== "vse") setPart(view === "article" ? "article" : "tube"); });
     note.appendChild(a);
   }
 
@@ -925,9 +926,27 @@
     return b;
   }
 
+  /* YouTube kanali in strani s članki se naročajo ločeno; izbira velja za izbor in Priporočeno */
+  var part = "tube";
+  try { if (localStorage.getItem("feed-part") === "article") part = "article"; } catch (e) {}
+  function inPart(channel) { return (part === "tube") === !!channel; }
+  function setPart(p) {
+    if (p !== part) { part = p; category = null; shownPicks = SUGGEST; }
+    try { localStorage.setItem("feed-part", p); } catch (e) {}
+  }
+  Array.prototype.forEach.call($("fdPart").children, function (b) {
+    b.addEventListener("click", function () {
+      setPart(b.dataset.part);
+      renderSources();
+      renderSuggest();
+    });
+  });
+
   function renderSources() {
+    Array.prototype.forEach.call($("fdPart").children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.part === part)); });
     var groups = {}, names = [];
     sources.forEach(function (s) {
+      if (!inPart(s.channel_id)) return;
       var c = s.featured ? s.category : "Moji dodani viri";
       if (!groups[c]) { groups[c] = {}; names.push(c); }
       var k = s.channel_id || s.id;
@@ -1048,7 +1067,7 @@
   }
   function showMorePicks() {
     shownPicks += SUGGEST;
-    if (picks.length >= shownPicks || !morePicks) { renderSuggest(); return; }
+    if (part === "article" || picks.filter(pickInPart).length >= shownPicks || !morePicks) { renderSuggest(); return; }
     var t = token;
     loadingPicks = true;
     renderSuggest();
@@ -1070,18 +1089,19 @@
     else li.lastChild.appendChild(subChip(p.source));
     return li;
   }
+  function pickInPart(p) { return inPart(p.channel); }
   function renderSuggest() {
-    var box = $("fdSuggest");
+    var box = $("fdSuggest"), mine = picks.filter(pickInPart);
     box.innerHTML = "";
-    box.hidden = !picks.length && !loadingPicks;
+    box.hidden = !mine.length && !loadingPicks;
     if (box.hidden) return;
     box.appendChild(el("h2", "fd-cat", "Priporočeno"));
     var ul = el("ul", "fd-rows");
-    var now = picks.slice(0, shownPicks);
+    var now = mine.slice(0, shownPicks);
     countShown(now);
     now.forEach(function (p) { ul.appendChild(pickRow(p)); });
     box.appendChild(ul);
-    if (picks.length <= shownPicks && !morePicks) return;
+    if (mine.length <= shownPicks && (!morePicks || (part === "article" && !loadingPicks))) return;
     var b = el("button", "fd-btn fd-more", loadingPicks ? "Nalagam …" : "Pokaži več");
     b.type = "button";
     b.disabled = loadingPicks;
@@ -1182,7 +1202,7 @@
     var on = v.length > 0 && !isLink(v);
     $("fdAddBtn").hidden = !isLink(v);
     results.hidden = !on;
-    $("fdCats").hidden = $("fdCatalog").hidden = on;
+    $("fdCats").hidden = $("fdCatalog").hidden = $("fdPart").hidden = on;
     $("fdSources").classList.toggle("is-searching", on); // telefon: med iskanjem brez priporočil
     results.innerHTML = "";
     if (!on) return;
@@ -1198,7 +1218,9 @@
     });
     // najprej imena, ki se začnejo z iskanim nizom
     order.sort(function (a, b) { return (plain(groups[b][0].title).indexOf(q) === 0) - (plain(groups[a][0].title).indexOf(q) === 0); });
-    section("V izboru", order.map(function (k) { return sourceRow(groups[k]); }));
+    [["YouTube kanali v izboru", true], ["Strani s članki v izboru", false]].forEach(function (x) {
+      section(x[0], order.filter(function (k) { return !!groups[k][0].channel_id === x[1]; }).map(function (k) { return sourceRow(groups[k]); }));
+    });
 
     if (v.length < 2) return;
     // YouTube je nad ostalimi zadetki, da ga ni treba iskati na dnu
@@ -1279,6 +1301,7 @@
       return loadSources().then(function () {
         if (isLink(input.value.trim())) input.value = "";
         tell("Dodano: " + r.title + (kind ? " (" + KIND[kind] + ")" : ""));
+        if (view === "viri") setPart(kind || /^@|youtu\.?be/i.test(value) ? "tube" : "article"); // pokaži, kamor je bil dodan
         renderSources();
         renderSuggest();
         renderResults();
