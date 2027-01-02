@@ -275,3 +275,29 @@ body.feed-page {
 /* brez vidnih drsnikov (drsenje deluje naprej) */
 .fd-main, #fdSuggest, .fd-com-scroll { scrollbar-width: none; }
 .fd-main::-webkit-scrollbar, #fdSuggest::-webkit-scrollbar, .fd-com-scroll::-webkit-scrollbar { display: none; }
+/* poteg navzdol za osvežitev (feed.js); brskalnikov lasten poteg je izklopljen, da se ne podvojita */
+.feed-page, .fd-main { overscroll-behavior-y: contain; }
+.fd-pull {
+  position: fixed;
+  left: 50%;
+  top: 60px;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-solid);
+  color: var(--text-soft);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translate(-50%, -46px);
+  transition: transform .22s ease, opacity .22s ease;
+  pointer-events: none;
+}
+.fd-pull svg { width: 20px; height: 20px; }
+.fd-pull.is-drag { transition: none; }
+.fd-pull.is-ready { color: var(--text); }
+.fd-pull.is-busy svg { animation: fd-spin .8s linear infinite; }
+@keyframes fd-spin { to { transform: rotate(360deg); } }

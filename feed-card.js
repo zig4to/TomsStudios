@@ -5,14 +5,13 @@
   var box = document.getElementById("feedCard");
   if (!box || !window.HUB_ADDONS || !window.SERI) return;
 
-  var SHOW = 8; // pod aplikacijami (telefon) jih slog pokaže 4
+  var SHOW = 8; // na telefonu jih slog pokaže 4
   var REFRESH_KEY = "feed-refreshed";
   var height = window.SERI.keepHeight(box, "feed");
   var KIND = { shorts: "Shorts", video: "Video", article: "Članek" };
   var uid = null;
 
-  /* Računalnik: na vrhu desnega stolpca, visoka kot klepet. Telefon: pod aplikacijami. */
-  var side = document.querySelector(".hub-side"), apps = box.parentNode;
+  /* Na računalniku je kartica visoka kot klepet pod njo. */
   var chat = document.getElementById("chatMini");
   var wide = window.matchMedia("(min-width: 1000px)");
 
@@ -38,12 +37,7 @@
     var h = !closed && wide.matches && chat && !chat.hidden ? chat.offsetHeight : 0;
     box.style.height = h ? Math.max(h, 280) + "px" : "";
   }
-  function place() {
-    if (wide.matches) side.insertBefore(box, side.firstChild); else apps.appendChild(box);
-    fit();
-  }
-  place();
-  wide.addEventListener("change", place);
+  wide.addEventListener("change", fit);
   if (chat && window.ResizeObserver) new ResizeObserver(fit).observe(chat);
 
   function el(tag, cls, text) {

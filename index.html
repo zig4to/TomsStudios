@@ -263,8 +263,9 @@
     </header>
 
     <main class="hub-layout">
-      <!-- računalnik: desno Feed (prestavi ga feed-card.js), klepet in pod njim datoteke; telefon: na vrhu -->
+      <!-- računalnik: desno Feed, klepet in pod njim datoteke; telefon: na vrhu -->
       <aside class="hub-side">
+        <section class="feed-card" id="feedCard" aria-label="Feed" hidden></section>
         <section class="bc" id="beerCounter" aria-label="Pub Crawl Counter" hidden></section>
         <section class="chat-mini" id="chatMini" aria-label="Klepet" hidden></section>
         <section class="seri-inbox" id="seriInbox" aria-label="Prejete datoteke (Šeri)" aria-live="polite" hidden></section>
@@ -272,7 +273,6 @@
       <div class="hub-apps">
         <section class="featured" id="featured" aria-label="Nove aplikacije" hidden></section>
         <nav class="grid" id="appGrid" aria-label="Aplikacije"></nav>
-        <section class="feed-card" id="feedCard" aria-label="Feed" hidden></section>
       </div>
     </main>
 

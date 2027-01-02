@@ -1172,6 +1172,80 @@
       if (view === "shorts" && !shorts.length) open("shorts");
     }).catch(once);
   }
+  /* ---------- Poteg navzdol osveži odprt zavihek (telefon) ---------- */
+
+  // stara vsebina ostane, dokler ni nove
+  function reload() {
+    var v = view;
+    if (v === "viri") {
+      return loadSources().then(function () {
+        if (view !== v) return;
+        renderSources();
+        renderResults();
+        suggest();
+      });
+    }
+    if (!hasSubs(v)) { open(v); return Promise.resolve(); }
+    return Promise.race([
+      invoke({ action: "refresh" }).then(function () { stale = false; }, function () {}),
+      new Promise(function (ok) { setTimeout(ok, 4000); })
+    ]).then(function () {
+      if (view !== v) return;
+      if (v === "vse") return loadMixed();
+      if (v !== "shorts") return loadList(v);
+      var t = token;
+      return list("shorts", null, null, 200).then(function (r) { if (t === token) renderShorts(r); });
+    });
+  }
+
+  var PULL = 64;           // toliko potega sproži osvežitev
+  var pull = null;         // { x, y, by, on }
+  var pulling = false;     // osvežitev teče
+  var knob = $("fdPull");
+
+  function moveKnob(by) {
+    knob.style.transform = "translate(-50%, " + (by - 46) + "px) rotate(" + by * 3 + "deg)";
+    knob.style.opacity = Math.min(1, by / 40);
+    knob.classList.toggle("is-ready", by >= PULL);
+  }
+  function endPull() {
+    var p = pull;
+    pull = null;
+    knob.classList.remove("is-drag");
+    if (!p || !p.on) return;
+    if (p.by < PULL) { moveKnob(0); return; }
+    pulling = true;
+    moveKnob(PULL);
+    knob.classList.add("is-busy");
+    reload().catch(function () { toast("Osvežitev ni uspela. Preveri povezavo."); }).then(function () {
+      pulling = false;
+      knob.classList.remove("is-busy");
+      moveKnob(0);
+    });
+  }
+  main.addEventListener("touchstart", function (e) {
+    var box = view === "shorts" && shorts.length ? rail : main;
+    pull = null;
+    if (!uid || !view || pulling || com || e.touches.length !== 1 || box.scrollTop > 0) return;
+    pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, by: 0, on: false };
+  }, { passive: true });
+  main.addEventListener("touchmove", function (e) {
+    if (!pull) return;
+    var dy = e.touches[0].clientY - pull.y, dx = e.touches[0].clientX - pull.x;
+    if (!pull.on) {
+      // navzgor, vstran ali drsenje, ki že teče → ni poteg
+      if (e.touches.length !== 1 || dy <= Math.abs(dx) || !e.cancelable) { pull = null; return; }
+      pull.on = true;
+      knob.style.top = main.getBoundingClientRect().top + "px";
+      knob.classList.add("is-drag");
+    }
+    if (e.cancelable) e.preventDefault();
+    pull.by = Math.max(0, Math.min(100, dy * .5));
+    moveKnob(pull.by);
+  }, { passive: false });
+  main.addEventListener("touchend", endPull);
+  main.addEventListener("touchcancel", function () { if (pull) pull.by = 0; endPull(); });
+
   // vrnitev na stran po daljšem času (krajše ne, da po branju članka ostaneš, kjer si bil)
   var AWAY = 10 * 60000, left = 0;
   document.addEventListener("visibilitychange", function () {
