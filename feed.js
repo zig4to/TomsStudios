@@ -368,6 +368,30 @@
     btn.setAttribute("aria-label", s.title + ": " + (KIND[s.kind] || "članki"));
   }
 
+  function rowBase(title, sub) {
+    var li = el("li");
+    var name = el("span", "", title);
+    name.appendChild(el("small", "", sub));
+    li.appendChild(name);
+    li.appendChild(el("div"));
+    return li;
+  }
+  // vrstica vira; YouTube kanal ima v njej dva gumba (Shorts, Videi)
+  function sourceRow(l) {
+    l.sort(function (a, b) { return a.kind < b.kind ? -1 : 1; });
+    var host = "YouTube";
+    if (!l[0].channel_id) { try { host = new URL(l[0].feed_url).hostname.replace(/^(www|img|feeds|static)\./, ""); } catch (e) { host = ""; } }
+    var li = rowBase(l[0].title, host);
+    l.forEach(function (s) {
+      var b = el("button", "fd-chip");
+      b.type = "button";
+      chip(s, b);
+      b.addEventListener("click", function () { toggleSub(s, b); });
+      li.lastChild.appendChild(b);
+    });
+    return li;
+  }
+
   function renderSources() {
     var groups = {}, names = [];
     sources.forEach(function (s) {
@@ -398,45 +422,122 @@
       box.appendChild(el("h2", "fd-cat", n));
       var ul = el("ul", "fd-rows");
       Object.keys(groups[n]).forEach(function (k) {
-        var l = groups[n][k].sort(function (a, b) { return a.kind < b.kind ? -1 : 1; });
-        var li = el("li");
-        var name = el("span", "", l[0].title);
-        var host = "YouTube";
-        if (!l[0].channel_id) { try { host = new URL(l[0].feed_url).hostname.replace(/^(www|img|feeds)\./, ""); } catch (e) { host = ""; } }
-        name.appendChild(el("small", "", host));
-        li.appendChild(name);
-        var tools = el("div");
-        l.forEach(function (s) {
-          var b = el("button", "fd-chip");
-          b.type = "button";
-          chip(s, b);
-          b.addEventListener("click", function () { toggleSub(s, b); });
-          tools.appendChild(b);
-        });
-        li.appendChild(tools);
-        ul.appendChild(li);
+        ul.appendChild(sourceRow(groups[n][k]));
       });
       box.appendChild(ul);
     });
   }
 
+  /* ---------- Iskanje in dodajanje virov ---------- */
+
+  var input = $("fdInput"), msg = $("fdAddMsg"), results = $("fdResults");
+  var HINT = msg.textContent;
+  var found = { q: "", rows: null, error: null }; // zadetki iz imenika za iskani niz
+  var cache = {};
+  var timer = null;
+  var adding = false;
+
+  function plain(s) { return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+  function isLink(v) { return /^https?:\/\//i.test(v) || /^@[\w.-]+$/.test(v) || (!/\s/.test(v) && /^[^/]+\.[a-z]{2,}(\/|$)/i.test(v)); }
+  function bare(url) { return url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""); }
+  function tell(text, error) { msg.textContent = text; msg.classList.toggle("is-error", !!error); }
+
+  function renderResults() {
+    var v = input.value.trim();
+    var on = v.length > 0 && !isLink(v);
+    $("fdAddBtn").hidden = !isLink(v);
+    results.hidden = !on;
+    $("fdCats").hidden = $("fdCatalog").hidden = on;
+    results.innerHTML = "";
+    if (!on) return;
+
+    // viri, ki jih že poznamo: takoj, po delu imena ali zvrsti
+    var q = plain(v), groups = {}, order = [], have = {};
+    sources.forEach(function (s) {
+      var k = s.channel_id || s.id;
+      have[bare(s.channel_id ? "https://www.youtube.com/channel/" + s.channel_id : s.feed_url)] = true;
+      if (plain(s.title + " " + s.category).indexOf(q) < 0) return;
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(s);
+    });
+    // najprej imena, ki se začnejo z iskanim nizom
+    order.sort(function (a, b) { return (plain(groups[b][0].title).indexOf(q) === 0) - (plain(groups[a][0].title).indexOf(q) === 0); });
+    section("V izboru", order.map(function (k) { return sourceRow(groups[k]); }));
+
+    if (v.length < 2) return;
+    if (found.q !== v) { results.appendChild(el("p", "fd-add-msg", "Iščem še drugje …")); return; }
+    if (found.error) { results.appendChild(el("p", "fd-add-msg", found.error)); return; }
+    var other = found.rows.filter(function (r) { return !have[bare(r.url)]; });
+    section("Drugi viri", other.map(foundRow));
+    if (!order.length && !other.length) results.appendChild(el("p", "fd-add-msg", "Ni zadetkov. Poskusi s celo besedo ali prilepi povezavo do strani."));
+  }
+  function section(title, rows) {
+    if (!rows.length) return;
+    results.appendChild(el("h2", "fd-cat", title));
+    var ul = el("ul", "fd-rows");
+    rows.forEach(function (r) { ul.appendChild(r); });
+    results.appendChild(ul);
+  }
+  function foundRow(r) {
+    var li = rowBase(r.title, r.site);
+    var b = el("button", "fd-chip", "Dodaj");
+    b.type = "button";
+    b.setAttribute("aria-label", "Dodaj " + r.title);
+    b.addEventListener("click", function () {
+      if (adding) return;
+      b.textContent = "Dodajam …";
+      add(r.url).then(function (ok) { if (!ok) b.textContent = "Dodaj"; });
+    });
+    li.lastChild.appendChild(b);
+    return li;
+  }
+
+  function search(v) {
+    (cache[v] ? Promise.resolve(cache[v]) : sb.functions.invoke("feed-search", { body: { query: v } }).then(function (r) {
+      if (r.error) throw r.error;
+      if (r.data.error) return { error: r.data.error };
+      return (cache[v] = { rows: r.data.results });
+    })).catch(function () { return { error: "Iskanje trenutno ne deluje." }; }).then(function (r) {
+      if (input.value.trim() !== v) return; // medtem je vpisano že kaj drugega
+      found = { q: v, rows: r.rows || [], error: r.error || null };
+      renderResults();
+    });
+  }
+
+  input.addEventListener("input", function () {
+    var v = input.value.trim();
+    clearTimeout(timer);
+    tell(HINT);
+    renderResults();
+    if (v.length >= 2 && !isLink(v)) timer = setTimeout(function () { search(v); }, 300);
+  });
+
+  function add(value) {
+    adding = true;
+    $("fdAddBtn").disabled = true;
+    tell("Dodajam vir …");
+    return invoke({ action: "add", input: value }).then(function (r) {
+      if (r.error) { tell(r.error, true); return false; }
+      return loadSources().then(function () {
+        if (isLink(input.value.trim())) input.value = "";
+        tell("Dodano: " + r.title);
+        renderSources();
+        renderResults();
+        return true;
+      });
+    }).catch(function () {
+      tell("Dodajanje ni uspelo. Poskusi znova.", true);
+      return false;
+    }).then(function (ok) {
+      adding = false;
+      $("fdAddBtn").disabled = false;
+      return ok;
+    });
+  }
   $("fdAdd").addEventListener("submit", function (e) {
     e.preventDefault();
-    var input = $("fdInput"), msg = $("fdAddMsg"), b = this.querySelector("button");
-    var value = input.value.trim();
-    if (!value || b.disabled) return;
-    b.disabled = true;
-    msg.classList.remove("is-error");
-    msg.textContent = "Iščem vir …";
-    invoke({ action: "add", input: value }).then(function (r) {
-      if (r.error) { msg.classList.add("is-error"); msg.textContent = r.error; return; }
-      input.value = "";
-      msg.textContent = "Dodano: " + r.title;
-      return loadSources().then(renderSources);
-    }).catch(function () {
-      msg.classList.add("is-error");
-      msg.textContent = "Dodajanje ni uspelo. Poskusi znova.";
-    }).then(function () { b.disabled = false; });
+    var v = input.value.trim();
+    if (v && isLink(v) && !adding) add(v);
   });
 
   /* ---------- Pogledi ---------- */

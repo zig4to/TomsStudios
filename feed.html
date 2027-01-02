@@ -63,13 +63,14 @@
     <!-- Izbira virov -->
     <section class="fd-sources" id="fdSources" hidden>
       <form class="fd-add" id="fdAdd">
-        <label for="fdInput">Dodaj svoj vir</label>
+        <label for="fdInput">Poišči ali dodaj vir</label>
         <div class="fd-add-row">
-          <input id="fdInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="YouTube kanal, @ime ali naslov strani" required maxlength="500" />
-          <button type="submit" class="fd-btn is-main">Dodaj</button>
+          <input id="fdInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ime strani, kanala ali povezava" required maxlength="500" />
+          <button type="submit" class="fd-btn is-main" id="fdAddBtn" hidden>Dodaj</button>
         </div>
-        <p class="fd-add-msg" id="fdAddMsg" role="status">Dodaš lahko vsak YouTube kanal in vsako stran, ki ima RSS.</p>
+        <p class="fd-add-msg" id="fdAddMsg" role="status">Tipkaj za iskanje ali prilepi povezavo do YouTube kanala ali strani.</p>
       </form>
+      <div id="fdResults" aria-live="polite" hidden></div>
       <div class="fd-filter" id="fdCats"></div>
       <div id="fdCatalog"></div>
     </section>

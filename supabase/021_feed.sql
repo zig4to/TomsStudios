@@ -113,6 +113,7 @@ insert into public.feed_sources (kind, featured, category, title, feed_url) valu
   ('article', true, 'Gore in narava', 'Gore-ljudje', 'https://gore-ljudje.net/feed/'),
   ('article', true, 'Gore in narava', 'ExplorersWeb', 'https://explorersweb.com/feed/'),
   ('article', true, 'Gore in narava', 'Atlas Obscura', 'https://www.atlasobscura.com/feeds/latest'),
+  ('article', true, 'Tehnologija in igre', 'Slo-Tech', 'https://static.slo-tech.com/slotech.xml'),
   ('article', true, 'Tehnologija in igre', 'The Verge', 'https://www.theverge.com/rss/index.xml'),
   ('article', true, 'Tehnologija in igre', 'Ars Technica', 'https://feeds.arstechnica.com/arstechnica/index'),
   ('article', true, 'Tehnologija in igre', 'IGN', 'https://feeds.feedburner.com/ign/games-all'),
