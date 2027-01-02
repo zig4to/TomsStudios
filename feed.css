@@ -151,6 +151,23 @@ body.feed-page {
 .fd-meta .fd-ic svg { width: 17px; height: 17px; }
 .fd-more { display: block; margin: 26px auto 0; }
 
+/* Pogledi zavihka Vse (razred .is-grid nima posebnosti) */
+.fd-kind-text { display: none; }
+.fd-list.is-list, .fd-list.is-big, .fd-list.is-titles { grid-template-columns: minmax(0, 1fr); max-width: 680px; margin: 0 auto; }
+.fd-list.is-list, .fd-list.is-titles { gap: 0; }
+.is-list .fd-card, .is-titles .fd-card { padding: 14px 0 6px; border-bottom: 1px solid var(--border); }
+.is-list .fd-card-main > b, .is-titles .fd-card-main > b { margin-top: 0; }
+.is-list .fd-card:not(.is-playing) .has-pic { display: grid; grid-template-columns: minmax(0, 1fr) clamp(112px, 32%, 200px); grid-template-rows: auto 1fr; column-gap: 14px; }
+.is-list .fd-card:not(.is-playing) .has-pic > * { grid-column: 1; }
+.is-list .fd-card:not(.is-playing) .has-pic > .fd-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; border-radius: 10px; }
+.is-list .fd-sum { -webkit-line-clamp: 2; }
+.is-big { row-gap: 30px; }
+.is-big .fd-card-main > b { font-size: 1.15rem; }
+.is-titles .fd-card { padding: 10px 0 2px; }
+.is-titles .fd-sum, .is-titles .fd-card:not(.is-playing) .fd-pic { display: none; }
+.is-titles .fd-kind-text { display: inline; }
+.is-list .is-playing .fd-card-main > b, .is-titles .is-playing .fd-card-main > b { margin-top: 10px; }
+
 /* ---------- Viri ---------- */
 .fd-sources { max-width: 760px; }
 .fd-add { margin-bottom: 22px; padding: 16px; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--surface-solid); }

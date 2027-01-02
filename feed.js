@@ -271,6 +271,7 @@
     }
     else if (url) { m.href = url; m.target = "_blank"; m.rel = "noopener noreferrer"; }
     if (it.image || video || short) {
+      m.classList.add("has-pic");
       var pic = el("span", "fd-pic");
       pic.appendChild(picture(video || short ? "https://i.ytimg.com/vi/" + it.video_id + "/hqdefault.jpg" : it.image));
       if (view === "vse" && it.kind !== "article") pic.appendChild(el("span", "fd-kind", short ? "Shorts" : "Video"));
@@ -278,7 +279,11 @@
       if (video) m.addEventListener("click", function () {
         if (pic.querySelector("iframe")) return;
         // naenkrat igra samo en video
-        Array.prototype.forEach.call(document.querySelectorAll("#fdList iframe"), function (f) { f.remove(); });
+        Array.prototype.forEach.call(document.querySelectorAll("#fdList iframe"), function (f) {
+          f.closest(".fd-card").classList.remove("is-playing");
+          f.remove();
+        });
+        c.classList.add("is-playing"); // v seznamu se vrstica razširi v velik predvajalnik
         var f = el("iframe");
         f.src = "https://www.youtube-nocookie.com/embed/" + it.video_id + "?autoplay=1&playsinline=1&rel=0";
         f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
@@ -292,7 +297,9 @@
     if (!video && !short && it.summary) m.appendChild(el("span", "fd-sum", it.summary));
     c.appendChild(m);
     var meta = el("div", "fd-meta");
-    meta.appendChild(el("span", "", it.source + " · " + ago(it.published_at)));
+    var from = el("span", "", it.source + " · " + ago(it.published_at));
+    if (video || short) from.insertBefore(el("span", "fd-kind-text", (short ? "Shorts" : "Video") + " · "), from.firstChild);
+    meta.appendChild(from);
     var b = el("button", "fd-ic");
     b.type = "button";
     b.innerHTML = ICON.chat;
@@ -302,6 +309,32 @@
     meta.appendChild(b);
     c.appendChild(meta);
     return c;
+  }
+
+  /* Pogledi zavihka Vse: isti vnosi, drugačen slog (feed.css, .fd-list.is-*) */
+  var LAYOUTS = [["list", "Seznam"], ["big", "Veliko"], ["grid", "Kartice"], ["titles", "Naslovi"]];
+  var layout = "list";
+  try {
+    var saved = localStorage.getItem("feed-layout");
+    if (LAYOUTS.some(function (l) { return l[0] === saved; })) layout = saved;
+  } catch (e) {}
+  LAYOUTS.forEach(function (l) {
+    var b = el("button", "", l[1]);
+    b.type = "button";
+    b.dataset.layout = l[0];
+    b.addEventListener("click", function () {
+      layout = l[0];
+      try { localStorage.setItem("feed-layout", layout); } catch (e) {}
+      applyLayout(true);
+    });
+    $("fdLayout").appendChild(b);
+  });
+  function applyLayout(mixed) {
+    $("fdLayout").hidden = !mixed;
+    $("fdList").className = "fd-list" + (mixed ? " is-" + layout : "");
+    Array.prototype.forEach.call($("fdLayout").children, function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.layout === layout));
+    });
   }
 
   function renderFilter(kind) {
@@ -324,6 +357,7 @@
   }
   function loadList(kind) {
     var t = ++token;
+    applyLayout(false);
     return list(kind, filter, null, PAGE).then(function (r) {
       if (t !== token) return;
       items = r;
@@ -362,6 +396,7 @@
     var t = ++token;
     cursor = { article: null, shorts: null, video: null };
     $("fdFilter").hidden = true;
+    applyLayout(true);
     return nextMixed().then(function (r) {
       if (t !== token) return;
       keepCursor(r.next);
