@@ -802,9 +802,29 @@
   /* ---------- Priporočeno ----------
      YouTube kanali, sorodni naročenim (Edge Function feed-suggest), in viri iz izbora v istih zvrsteh.
      Seznam se sestavi ob odprtju zavihka in se med klikanjem ne premeša. */
-  var SUGGEST = 8;
-  var picks = [];          // { title, why, image, channel } ali { title, why, source }
+  var SUGGEST = 8;         // na začetku in ob vsakem »Pokaži več«
+  var picks = [];          // vsi predlogi: { title, why, image, channel } ali { title, why, source }
+  var shownPicks = SUGGEST;
+  var morePicks = false;   // strežnik ima morda še kaj (na klic obdela le nekaj kanalov)
+  var loadingPicks = false;
 
+  function pickKey(p) { return p.channel || p.source.id; }
+  // tri kanale z YouTuba, nato en vir iz izbora; brez podvojenih
+  function weave(far, local) {
+    var out = [], used = {};
+    far = far.slice();
+    local = local.slice();
+    while (far.length || local.length) out = out.concat(far.splice(0, 3), local.splice(0, 1));
+    return out.filter(function (p) { var k = pickKey(p); return !used[k] && (used[k] = true); });
+  }
+  function fetchPicks() {
+    return sb.functions.invoke("feed-suggest", { body: {} }).then(function (r) {
+      if (r.error) throw r.error;
+      return (r.data.results || []).map(function (x) {
+        return { title: x.title, why: x.why, image: x.image, channel: x.url.split("/channel/")[1] };
+      });
+    });
+  }
   function catalogPicks() {
     var mine = {}, have = {}, out = [], used = {};
     sources.forEach(function (s) {
@@ -821,25 +841,39 @@
     return out;
   }
   function suggest() {
-    var t = token;
-    var local = catalogPicks();
-    picks = local.slice(0, SUGGEST);
+    var t = token, local = catalogPicks();
+    picks = local;
+    shownPicks = SUGGEST;
+    morePicks = sources.some(function (s) { return subs[s.id] && s.channel_id; });
+    loadingPicks = morePicks;
     renderSuggest();
-    if (!sources.some(function (s) { return subs[s.id] && s.channel_id; })) return;
-    sb.functions.invoke("feed-suggest", { body: {} }).then(function (r) {
-      if (r.error) throw r.error;
-      if (t !== token || adding) return;
-      var used = {};
-      var far = (r.data.results || []).map(function (x) {
-        return { title: x.title, why: x.why, image: x.image, channel: x.url.split("/channel/")[1] };
-      });
-      // vsaj dve mesti ostaneta virom iz izbora (tudi spletnim stranem)
-      picks = far.slice(0, SUGGEST - Math.min(2, local.length)).concat(local).filter(function (p) {
-        var k = p.channel || p.source.id;
-        return !used[k] && (used[k] = true);
-      }).slice(0, SUGGEST);
+    if (!morePicks) return;
+    fetchPicks().then(function (far) {
+      if (t !== token) return;
+      picks = weave(far, local);
+    }).catch(function () { if (t === token) morePicks = false; }).then(function () {
+      if (t !== token) return;
+      loadingPicks = false;
       renderSuggest();
-    }).catch(function () { /* ostanejo predlogi iz izbora */ });
+    });
+  }
+  function showMorePicks() {
+    shownPicks += SUGGEST;
+    if (picks.length >= shownPicks || !morePicks) { renderSuggest(); return; }
+    var t = token;
+    loadingPicks = true;
+    renderSuggest();
+    fetchPicks().then(function (far) {
+      if (t !== token) return;
+      var have = {}, before = picks.length;
+      picks.forEach(function (p) { have[pickKey(p)] = true; });
+      picks = picks.concat(far.filter(function (p) { return !have[p.channel]; }));
+      if (picks.length === before) { morePicks = false; toast("Novih priporočil trenutno ni."); }
+    }).catch(function () { if (t === token) toast("Priporočil ni mogoče naložiti."); }).then(function () {
+      if (t !== token) return;
+      loadingPicks = false;
+      renderSuggest();
+    });
   }
   function renderSuggest() {
     var box = $("fdSuggest");
@@ -848,13 +882,19 @@
     if (!picks.length) return;
     box.appendChild(el("h2", "fd-cat", "Priporočeno"));
     var ul = el("ul", "fd-rows");
-    picks.forEach(function (p) {
+    picks.slice(0, shownPicks).forEach(function (p) {
       var li = rowBase(p.title, "Podobno kot " + p.why, p.image);
       if (p.channel) channelChips(li, p.title, p.channel, sources.filter(function (s) { return s.channel_id === p.channel; }));
       else li.lastChild.appendChild(subChip(p.source));
       ul.appendChild(li);
     });
     box.appendChild(ul);
+    if (picks.length <= shownPicks && !morePicks) return;
+    var b = el("button", "fd-btn fd-more", loadingPicks ? "Nalagam …" : "Pokaži več");
+    b.type = "button";
+    b.disabled = loadingPicks;
+    b.addEventListener("click", showMorePicks);
+    box.appendChild(b);
   }
 
   /* ---------- Iskanje in dodajanje virov ---------- */

@@ -210,6 +210,7 @@ body.feed-page {
 
 /* ---------- Viri ---------- */
 .fd-sources { max-width: 760px; }
+#fdSuggest .fd-more { width: 100%; margin: 4px 0 22px; }
 @media (max-width: 999px) { .fd-sources.is-searching #fdSuggest { display: none; } }
 /* računalnik: Priporočeno kot stranski stolpec desno */
 @media (min-width: 1000px) {
@@ -239,6 +240,7 @@ body.feed-page {
     background: var(--surface-solid);
   }
   #fdSuggest .fd-rows { margin-bottom: 0; }
+  #fdSuggest .fd-more { margin: 10px 0 12px; }
   #fdSuggest .fd-rows li { flex-wrap: wrap; row-gap: 8px; }
   #fdSuggest .fd-rows li:last-child { border-bottom: 0; }
   #fdSuggest .fd-rows li > div { flex-basis: 100%; padding-left: 50px; }

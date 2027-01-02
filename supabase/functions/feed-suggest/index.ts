@@ -21,7 +21,7 @@ const YT_KEY = Deno.env.get("YOUTUBE_API_KEY")?.trim() ?? "";
 const NEW_PER_CALL = 3;
 const NEW_PER_DAY = 40;      // za vse uporabnike; ostalo ostane iskanju kanalov
 const MIN_SUBSCRIBERS = 20_000;
-const SHOW = 12;
+const SHOW = 60;             // stran jih pokaže po 8
 const DAY = 24 * 3600 * 1000;
 
 type Row = { id: string; title: string; image: string | null; featured: boolean };
