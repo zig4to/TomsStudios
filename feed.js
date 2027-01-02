@@ -434,6 +434,7 @@
   var HINT = msg.textContent;
   var found = { q: "", rows: null, error: null }; // zadetki iz imenika za iskani niz
   var cache = {};
+  var tube = {};         // iskani niz → { rows, error, busy } (gumb »Išči na YouTubu«)
   var timer = null;
   var adding = false;
 
@@ -466,10 +467,35 @@
 
     if (v.length < 2) return;
     if (found.q !== v) { results.appendChild(el("p", "fd-add-msg", "Iščem še drugje …")); return; }
-    if (found.error) { results.appendChild(el("p", "fd-add-msg", found.error)); return; }
+    if (found.error) results.appendChild(el("p", "fd-add-msg", found.error));
     var other = found.rows.filter(function (r) { return !have[bare(r.url)]; });
     section("Drugi viri", other.map(foundRow));
-    if (!order.length && !other.length) results.appendChild(el("p", "fd-add-msg", "Ni zadetkov. Za YouTube vpiši točno ime kanala (kot za znakom @) ali prilepi povezavo."));
+    var t = tube[v];
+    if (t && t.rows) {
+      var shown = {};
+      other.forEach(function (r) { shown[r.url] = true; });
+      var more = t.rows.filter(function (r) { return !have[bare(r.url)] && !shown[r.url]; });
+      section("YouTube", more.map(foundRow));
+      if (!more.length) results.appendChild(el("p", "fd-add-msg", "Na YouTubu ni drugih kanalov s tem imenom."));
+      return;
+    }
+    if (!order.length && !other.length && !found.error) results.appendChild(el("p", "fd-add-msg", "Tu ni zadetkov."));
+    if (t && t.error) results.appendChild(el("p", "fd-add-msg is-error", t.error));
+    var b = el("button", "fd-btn fd-more", t && t.busy ? "Iščem na YouTubu …" : "Išči na YouTubu");
+    b.type = "button";
+    b.disabled = !!(t && t.busy);
+    b.addEventListener("click", function () { searchTube(v); });
+    results.appendChild(b);
+  }
+  function searchTube(v) {
+    tube[v] = { busy: true };
+    renderResults();
+    sb.functions.invoke("feed-search", { body: { query: v, youtube: true } }).then(function (r) {
+      if (r.error) throw r.error;
+      tube[v] = r.data.error ? { error: r.data.error } : { rows: r.data.results };
+    }).catch(function () { tube[v] = { error: "Iskanje na YouTubu trenutno ne deluje." }; }).then(function () {
+      if (input.value.trim() === v) renderResults();
+    });
   }
   function section(title, rows) {
     if (!rows.length) return;
