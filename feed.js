@@ -207,27 +207,43 @@
     };
   }
   // drop: koliko možnosti izgubi zadnji v l (0–1)
-  function rank(l, keyOf, groupOf, mem, drop) {
-    var groups = {}, order = [], out = [];
-    l.map(function (p, i) {
+  function draw(l, keyOf, mem, drop) {
+    return l.map(function (p, i) {
       var weight = Math.pow(1 - drop * i / l.length, 2) * Math.pow(.5, Math.min(mem.times(keyOf(p)), 6));
       return { p: p, key: Math.pow(Math.random(), 1 / weight) };
-    }).sort(function (a, b) { return b.key - a.key; }).forEach(function (x) {
-      var g = groupOf(x.p);
+    }).sort(function (a, b) { return b.key - a.key; }).map(function (x) { return x.p; });
+  }
+  // priporočila: razlogi se strogo izmenjujejo
+  function rank(l, keyOf, groupOf, mem, drop) {
+    var groups = {}, order = [], out = [];
+    draw(l, keyOf, mem, drop).forEach(function (p) {
+      var g = groupOf(p);
       if (!groups[g]) { groups[g] = []; order.push(g); }
-      groups[g].push(x.p);
+      groups[g].push(p);
     });
     while (out.length < l.length) order.forEach(function (g) { if (groups[g].length) out.push(groups[g].shift()); });
     return out;
   }
+  /* Objave: isti vir ne pride znova v naslednjih dveh, če je drug med prvimi 8 na vrsti. Strogo izmenjevanje
+     bi vir z eno samo staro objavo vedno postavilo na vrh. */
+  function rankPosts(l, keyOf) {
+    var rest = draw(l, keyOf, clips, .9), out = [];
+    function next(gap) {
+      var last = out.slice(-gap).map(function (p) { return p.source_id; });
+      for (var i = 0; i < Math.min(8, rest.length); i++) if (last.indexOf(rest[i].source_id) < 0) return i;
+      return -1;
+    }
+    while (rest.length) {
+      var i = out.length ? next(2) : 0;
+      if (i < 0) i = next(1);
+      out.push(rest.splice(Math.max(i, 0), 1)[0]);
+    }
+    return out;
+  }
 
   var clips = memory("feed-clips-shown"); // objave: prikazana je, ko jo uporabnik vidi (watchCard, Shorts: ko se predvaja)
-  function rankClips(l) {
-    return rank(l, function (i) { return i.video_id; }, function (i) { return i.source_id; }, clips, .9);
-  }
-  function rankArticles(l) {
-    return rank(l, function (i) { return i.id; }, function (i) { return i.source_id; }, clips, .9);
-  }
+  function rankClips(l) { return rankPosts(l, function (i) { return i.video_id; }); }
+  function rankArticles(l) { return rankPosts(l, function (i) { return i.id; }); }
   // Shorts: v zavihku Shorts še neogledani najprej
   function mix(items) {
     var was = {};
