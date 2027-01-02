@@ -190,6 +190,12 @@
     while (out.length < l.length) order.forEach(function (k) { if (by[k].length) out.push(by[k].shift()); });
     return out;
   }
+  // vsakič drugače, a novejši ostanejo bolj pri vrhu (l je urejen od najnovejšega)
+  function shuffle(l) {
+    return l.map(function (it, i) { return { it: it, key: i + Math.random() * l.length * .8 }; })
+      .sort(function (a, b) { return a.key - b.key; })
+      .map(function (x) { return x.it; });
+  }
   // neogledani najprej, znotraj tega izmenično po virih
   function mix(items) {
     var was = {};
@@ -348,7 +354,7 @@
   $("fdComments").addEventListener("click", function () { showComments(shorts[at], this); });
 
   function renderShorts(items) {
-    shorts = mix(items.filter(function (i) { return /^[\w-]{11}$/.test(i.video_id || ""); }));
+    shorts = mix(shuffle(items).filter(function (i) { return /^[\w-]{11}$/.test(i.video_id || ""); }));
     if (startShort) { // izbran v zavihku Vse → najprej ta
       var first = startShort;
       startShort = null;
@@ -606,39 +612,42 @@
     });
   }
 
-  /* Vse: novice izhajajo pogosteje kot videi, zato vsako vrsto beremo posebej in jih izmenjujemo */
-  var PART = { article: 14, shorts: 8, video: 8 };
+  /* Vse: novice izhajajo pogosteje kot videi, zato vsako vrsto beremo posebej in jih izmenjujemo.
+     Vsaka vrsta ima zalogo, ki se ob vsakem odprtju premeša na novo. */
+  var PART = { article: 42, shorts: 32, video: 32 };
   var ORDER = ["article", "shorts", "article", "video"];
   var cursor = {};         // vrsta → datum zadnjega prebranega, null = začetek, false = konec
+  var pool = {};           // vrsta → prebrani, še neprikazani vnosi
 
   function nextMixed() {
-    var kinds = Object.keys(PART).filter(function (k) { return cursor[k] !== false; });
+    var t = token;
+    var kinds = Object.keys(PART).filter(function (k) { return cursor[k] !== false && pool[k].length < PAGE / 2; });
     return Promise.all(kinds.map(function (k) { return list(k, null, cursor[k] || null, PART[k]); })).then(function (r) {
-      var q = { article: [], shorts: [], video: [] }, out = [], left = 0, next = {};
+      if (t !== token) return [];
       kinds.forEach(function (k, i) {
-        next[k] = r[i].length < PART[k] ? false : r[i][r[i].length - 1].published_at;
-        q[k] = k === "shorts" ? mix(r[i]) : turns(r[i]);
-        left += r[i].length;
+        cursor[k] = r[i].length < PART[k] ? false : r[i][r[i].length - 1].published_at;
+        var l = shuffle(r[i]);
+        pool[k] = pool[k].concat(k === "shorts" ? mix(l) : turns(l));
       });
-      for (var n = 0; out.length < left; n++) {
+      var out = [], left = pool.article.length + pool.shorts.length + pool.video.length;
+      for (var n = 0; out.length < Math.min(PAGE, left); n++) {
         var k = ORDER[n % ORDER.length];
-        if (q[k].length) out.push(q[k].shift());
+        if (pool[k].length) out.push(pool[k].shift());
       }
-      return { items: out, next: next };
+      return out;
     });
   }
-  function keepCursor(next) { Object.keys(next).forEach(function (k) { cursor[k] = next[k]; }); }
-  function hasMore() { return Object.keys(PART).some(function (k) { return cursor[k] !== false; }); }
+  function hasMore() { return Object.keys(PART).some(function (k) { return cursor[k] !== false || pool[k].length; }); }
 
   function loadMixed() {
     var t = ++token;
     cursor = { article: null, shorts: null, video: null };
+    pool = { article: [], shorts: [], video: [] };
     $("fdFilter").hidden = true;
     applyLayout(true);
     return nextMixed().then(function (r) {
       if (t !== token) return;
-      keepCursor(r.next);
-      items = r.items;
+      items = r;
       $("fdListView").hidden = false;
       $("fdMore").hidden = !hasMore();
       renderList();
@@ -650,9 +659,8 @@
     b.disabled = true;
     nextMixed().then(function (r) {
       if (t !== token) return;
-      keepCursor(r.next);
       b.hidden = !hasMore();
-      renderList(r.items);
+      renderList(r);
     }).catch(function () { toast("Starejših ni mogoče naložiti."); }).then(function () { b.disabled = false; });
   }
 
@@ -972,20 +980,40 @@
     return VIEWS.filter(hasSubs)[0] || "viri";
   }
   window.addEventListener("hashchange", function () { if (uid) open(fromHash()); });
+  // klik na že odprt zavihek ga naloži na novo
+  Array.prototype.forEach.call(document.querySelectorAll(".fd-tabs a"), function (a) {
+    a.addEventListener("click", function () { if (uid && a.hash === location.hash) open(a.dataset.view); });
+  });
+
+  // Najprej preberi vire, starejše od 20 min, a na to čakaj največ 2,5 s. Če pridejo pozneje in je
+  // seznam še na vrhu, se naloži znova.
+  function sync(go) {
+    var shown = false;
+    function once() { if (!shown) { shown = true; go(); } }
+    setTimeout(once, 2500);
+    (Object.keys(subs).length && !stale ? invoke({ action: "refresh" }) : Promise.resolve({})).then(function (r) {
+      if (!shown) { once(); return; }
+      if (!r.checked || com) return;
+      if ((view === "vse" || view === "video" || view === "article") && main.scrollTop < 40 && !byHand()) return view === "vse" ? loadMixed() : loadList(view);
+      if (view === "shorts" && !shorts.length) open("shorts");
+    }).catch(once);
+  }
+  // vrnitev na stran po daljšem času (krajše ne, da po branju članka ostaneš, kjer si bil)
+  var AWAY = 10 * 60000, left = 0;
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { left = Date.now(); return; }
+    var was = view;
+    if (!uid || !left || Date.now() - left < AWAY || !was || was === "viri" || com) return;
+    sync(function () { if (view === was && !com) open(was); });
+  });
 
   sb.auth.getSession().then(function (res) {
     var s = res && res.data && res.data.session;
     if (!s) { location.replace("./"); return; }
     uid = s.user.id;
     return loadSources().then(function () {
-      open(fromHash());
-      // v ozadju preberi vire, starejše od 20 min; če je seznam še na vrhu, ga osveži
-      if (!Object.keys(subs).length || stale) return;
-      invoke({ action: "refresh" }).then(function (r) {
-        if (!r.checked) return;
-        if ((view === "vse" || view === "video" || view === "article") && main.scrollTop < 40 && !byHand()) return view === "vse" ? loadMixed() : loadList(view);
-        if (view === "shorts" && !shorts.length) open("shorts");
-      }).catch(function () {});
+      if (fromHash() === "viri") open("viri");
+      sync(function () { if (!view) open(fromHash()); });
     });
   }).catch(function () { say("Feeda ni mogoče naložiti. Preveri povezavo in osveži stran."); });
   sb.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT") location.replace("./"); });
