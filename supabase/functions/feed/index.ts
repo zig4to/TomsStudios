@@ -158,14 +158,26 @@ async function channelId(u: URL): Promise<string> {
   return id;
 }
 
+// Profilna slika kanala; če je ni mogoče prebrati, se vir doda brez nje.
+async function avatar(channel: string): Promise<string | null> {
+  try {
+    const { body } = await get("https://www.youtube.com/channel/" + channel);
+    const src = body.match(/<meta property="og:image" content="(https:\/\/yt3\.(?:googleusercontent|ggpht)\.com\/[^"]+)"/)?.[1];
+    return src?.replace(/=s\d+-/, "=s88-") ?? null;
+  } catch { return null; }
+}
+const favicon = (url: string) =>
+  "https://www.google.com/s2/favicons?sz=64&domain=" + new URL(url).hostname.replace(/^(www|feeds|rss)\./, "");
+
 async function addSource(uid: string, row: Record<string, unknown>, items: Item[]) {
-  const find = () => admin.from("feed_sources").select("id").eq("feed_url", row.feed_url).maybeSingle();
+  const find = () => admin.from("feed_sources").select("id, image").eq("feed_url", row.feed_url).maybeSingle();
   let { data } = await find();
   if (!data) {
     await admin.from("feed_sources").insert({ ...row, added_by: uid, fetched_at: new Date().toISOString() });
     ({ data } = await find());
   }
   if (!data) throw new Error("Vira ni mogoče shraniti.");
+  if (!data.image && row.image) await admin.from("feed_sources").update({ image: row.image }).eq("id", data.id);
   await store(data.id, items);
   const { error } = await admin.from("feed_subs").upsert({ user_id: uid, source_id: data.id }, { ignoreDuplicates: true });
   if (error) throw error;
@@ -190,11 +202,12 @@ async function add(uid: string, input: unknown, only: unknown) {
   }
   if (/(^|\.)youtube\.com$/.test(u.hostname) || u.hostname === "youtu.be") {
     const channel = await channelId(u);
-    const { title } = parseFeed((await get(YT + "channel_id=" + channel)).body, YT);
+    const [about, image] = await Promise.all([get(YT + "channel_id=" + channel), avatar(channel)]);
+    const { title } = parseFeed(about.body, YT);
     let n = 0;
     for (const kind of ["shorts", "video"] as const) {
       if ((only === "shorts" || only === "video") && only !== kind) continue;
-      const row = { kind, channel_id: channel, feed_url: ytUrl(channel, kind), title, category: "Dodano" };
+      const row = { kind, channel_id: channel, feed_url: ytUrl(channel, kind), title, image, category: "Dodano" };
       const { items } = await read(row);
       if (!items.length) continue;
       await addSource(uid, row, items);
@@ -218,7 +231,7 @@ async function add(uid: string, input: unknown, only: unknown) {
       const f = parseFeed(r.body, r.url);
       if (!f.items.length) continue;
       const title = f.title || new URL(r.url).hostname.replace(/^www\./, "");
-      await addSource(uid, { kind: "article", feed_url: r.url, title, category: "Dodano" }, f.items);
+      await addSource(uid, { kind: "article", feed_url: r.url, title, image: favicon(page.url), category: "Dodano" }, f.items);
       return { title };
     } catch (e) { console.warn("feed add", t, (e as Error)?.message); }
   }

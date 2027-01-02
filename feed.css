@@ -181,7 +181,9 @@ body.feed-page {
 .fd-cat { margin: 0 0 6px; font-size: 1rem; }
 .fd-rows { margin: 0 0 22px; padding: 0; list-style: none; }
 .fd-rows li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); }
-.fd-rows span { min-width: 0; overflow-wrap: anywhere; }
+.fd-face { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--text) 12%, transparent); font-style: normal; font-weight: 700; }
+.fd-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.fd-rows span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .fd-rows small { display: block; color: var(--text-soft); font-size: .78rem; }
 .fd-rows div { flex: none; display: flex; gap: 6px; }
 .fd-chip[aria-pressed="true"] { background: #15803d; border-color: transparent; color: #fff; }

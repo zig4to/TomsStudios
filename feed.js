@@ -552,7 +552,7 @@
 
   function loadSources() {
     return Promise.all([
-      sb.from("feed_sources").select("id, kind, title, category, channel_id, featured, feed_url").order("title"),
+      sb.from("feed_sources").select("id, kind, title, category, channel_id, featured, feed_url, image").order("title"),
       sb.from("feed_subs").select("source_id")
     ]).then(function (r) {
       if (r[0].error) throw r[0].error;
@@ -582,8 +582,12 @@
     btn.setAttribute("aria-label", s.title + ": " + (KIND[s.kind] || "članki"));
   }
 
-  function rowBase(title, sub) {
+  function rowBase(title, sub, image) {
     var li = el("li");
+    var face = el("i", "fd-face", title.trim().charAt(0).toUpperCase()); // črka, če slike ni
+    face.setAttribute("aria-hidden", "true");
+    if (safe(image)) face.appendChild(picture(image));
+    li.appendChild(face);
     var name = el("span", "", title);
     name.appendChild(el("small", "", sub));
     li.appendChild(name);
@@ -595,7 +599,7 @@
     l.sort(function (a, b) { return a.kind < b.kind ? -1 : 1; });
     var host = "YouTube";
     if (!l[0].channel_id) { try { host = new URL(l[0].feed_url).hostname.replace(/^(www|img|feeds|static)\./, ""); } catch (e) { host = ""; } }
-    var li = rowBase(l[0].title, host);
+    var li = rowBase(l[0].title, host, l[0].image);
     if (l[0].channel_id) channelChips(li, l[0].title, l[0].channel_id, l);
     else li.lastChild.appendChild(subChip(l[0]));
     return li;
@@ -743,7 +747,7 @@
     results.appendChild(ul);
   }
   function foundRow(r) {
-    var li = rowBase(r.title, r.site);
+    var li = rowBase(r.title, r.site, r.image);
     if (r.youtube) channelChips(li, r.title, r.url.split("/channel/")[1], []);
     else li.lastChild.appendChild(addChip("Dodaj", r.title, r.url));
     return li;

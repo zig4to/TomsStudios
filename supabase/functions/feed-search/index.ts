@@ -1,5 +1,5 @@
 // Edge Function `feed-search`: predlogi virov ob tipkanju (feed.html → Viri).
-// { query } → { results: [{ title, url, site, youtube, readers }] }
+// { query } → { results: [{ title, url, site, image, youtube, readers }] }
 // Išče v javnem imeniku Feedly in med YouTube kanali po točnem imenu (@ime); kliče ga strežnik, ker brskalnik ne sme (CORS).
 // { query, youtube: true } → iskanje kanalov prek YouTube Data API (skrivnost YOUTUBE_API_KEY, 022_feed_youtube_cache.sql).
 // Izbrani vir doda in preveri funkcija `feed` (action: "add").
@@ -27,6 +27,8 @@ console.log("YOUTUBE_API_KEY: " + (YT_KEY ? "nastavljen" : "manjka"));
 const unescape = (s: string) =>
   s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
+const https = (s: unknown) => (typeof s === "string" && /^https:\/\//.test(s) ? s : null);
+
 // deno-lint-ignore no-explicit-any
 function tidy(rows: any[]) {
   const seen = new Set<string>();
@@ -48,7 +50,9 @@ function tidy(rows: any[]) {
     seen.add(key);
     let site = u.hostname;
     try { site = new URL(r.website).hostname; } catch { /* ostane gostitelj vira */ }
-    out.push({ title, url, site: yt ? "YouTube" : site.replace(/^www\./, ""), youtube: yt, readers: Number(r.subscribers) || 0 });
+    const image = https(r.iconUrl) ?? https(r.visualUrl) ??
+      (yt ? null : "https://www.google.com/s2/favicons?sz=64&domain=" + site.replace(/^www\./, ""));
+    out.push({ title, url, image, site: yt ? "YouTube" : site.replace(/^www\./, ""), youtube: yt, readers: Number(r.subscribers) || 0 });
   }
   return out.slice(0, 12);
 }
@@ -69,10 +73,11 @@ async function byHandle(query: string) {
     html += dec.decode(chunk, { stream: true });
     id = html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})"/)?.[1];
     title = html.match(/<meta property="og:title" content="([^"]+)"/)?.[1];
-    if ((id && title) || html.length > 3_000_000) break;
+    if ((id && title && /property="og:image" content="[^"]+"/.test(html)) || html.length > 3_000_000) break;
   }
   if (!id || !title) return [];
-  return [{ title: unescape(title).slice(0, 120), url: "https://www.youtube.com/channel/" + id, site: "YouTube · @" + handle, youtube: true, readers: 0 }];
+  const image = https(html.match(/<meta property="og:image" content="([^"]+)"/)?.[1])?.replace(/=s\d+-/, "=s88-") ?? null;
+  return [{ image, title: unescape(title).slice(0, 120), url: "https://www.youtube.com/channel/" + id, site: "YouTube · @" + handle, youtube: true, readers: 0 }];
 }
 
 async function byFeedly(query: string) {
@@ -88,7 +93,9 @@ async function byYoutube(raw: string, uid: string) {
   const query = raw.toLowerCase().replace(/\s+/g, " ");
   const { data: hit } = await admin.from("feed_youtube_cache").select("results").eq("query", query)
     .gt("created_at", new Date(Date.now() - 30 * DAY).toISOString()).maybeSingle();
-  if (hit) return { results: hit.results };
+  // starejši zapisi so brez slik → poišči znova
+  // deno-lint-ignore no-explicit-any
+  if (hit && hit.results.every((r: any) => "image" in r)) return { results: hit.results };
   if (!YT_KEY) return { error: "Iskanje na YouTubu še ni nastavljeno." };
   const { count } = await admin.from("feed_youtube_cache").select("query", { count: "exact", head: true })
     .eq("user_id", uid).gt("created_at", new Date(Date.now() - DAY).toISOString());
@@ -110,6 +117,7 @@ async function byYoutube(raw: string, uid: string) {
     const about = unescape(i.snippet?.description ?? "").replace(/\s+/g, " ").trim().slice(0, 70);
     return {
       title: unescape(i.snippet?.title ?? "").slice(0, 120), url: "https://www.youtube.com/channel/" + i.id.channelId,
+      image: https(i.snippet?.thumbnails?.default?.url),
       site: "YouTube" + (about ? " · " + about : ""), youtube: true, readers: 0,
     };
   });
