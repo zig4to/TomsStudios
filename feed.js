@@ -180,16 +180,6 @@
   var sound = false;
   var settle = null;
 
-  // po en iz vsakega vira po vrsti
-  function turns(l) {
-    var by = {}, order = [], out = [];
-    l.forEach(function (it) {
-      if (!by[it.source_id]) { by[it.source_id] = []; order.push(it.source_id); }
-      by[it.source_id].push(it);
-    });
-    while (out.length < l.length) order.forEach(function (k) { if (by[k].length) out.push(by[k].shift()); });
-    return out;
-  }
   // vsakič drugače, a novejši ostanejo bolj pri vrhu (l je urejen od najnovejšega)
   function shuffle(l) {
     return l.map(function (it, i) { return { it: it, key: i + Math.random() * l.length * .8 }; })
@@ -230,9 +220,12 @@
     return out;
   }
 
-  var clips = memory("feed-clips-shown"); // video šteje kot prikazan, ko se začne predvajati
+  var clips = memory("feed-clips-shown"); // objave: prikazana je, ko jo uporabnik vidi (watchCard, Shorts: ko se predvaja)
   function rankClips(l) {
     return rank(l, function (i) { return i.video_id; }, function (i) { return i.source_id; }, clips, .9);
+  }
+  function rankArticles(l) {
+    return rank(l, function (i) { return i.id; }, function (i) { return i.source_id; }, clips, .9);
   }
   // Shorts: v zavihku Shorts še neogledani najprej
   function mix(items) {
@@ -481,7 +474,6 @@
     f.title = clip.title;
     f.referrerPolicy = "strict-origin-when-cross-origin";
     playing = { card: c, frame: f, hand: hand };
-    clips.count([clip.id]);
     follow(playing);
     clip.pic.appendChild(f);
     c.classList.add("is-playing");
@@ -517,6 +509,17 @@
     else if (byHand()) tellClip("pauseVideo");
     else stop();
   });
+
+  // objavo štej kot prikazano enkrat na izris, ko je večji del na zaslonu
+  var eyes = window.IntersectionObserver && new IntersectionObserver(function (l) {
+    var now = l.filter(function (e) { return e.isIntersecting; }).map(function (e) { return e.target; });
+    now.forEach(function (c) { eyes.unobserve(c); });
+    if (now.length) clips.count(now.map(function (c) { return c._key; }));
+  }, { threshold: .6 });
+  function watchCard(c, it) {
+    c._key = it.kind === "article" ? it.id : it.video_id;
+    if (eyes && c._key) eyes.observe(c);
+  }
 
   function card(it) {
     var c = el("article", "fd-card");
@@ -641,10 +644,12 @@
 
   function renderList(add, all) {
     var box = $("fdList");
-    if (!add) { stop(); box.innerHTML = ""; }
+    if (!add) { stop(); if (eyes) eyes.disconnect(); box.innerHTML = ""; }
     if (!add) listed = 0;
     (add || all || items).forEach(function (it) {
-      box.appendChild(card(it));
+      var c = card(it);
+      box.appendChild(c);
+      watchCard(c, it);
       if (++listed % TIP_EVERY === 0 && tipsOn()) box.appendChild(tip());
     });
     pickSoon();
@@ -665,7 +670,18 @@
   /* Vse: novice izhajajo pogosteje kot videi, zato vsako vrsto beremo posebej in jih izmenjujemo.
      Vsaka vrsta ima zalogo, ki se ob vsakem odprtju premeša na novo. */
   var PART = { article: 42, shorts: 32, video: 32 };
-  var ORDER = ["article", "shorts", "article", "video"];
+  // Vrsta naslednje objave je naključna, pogostejša je tista z več naročenimi viri; nikoli tri enake zapored.
+  function drawKind(before) {
+    var n = before.length, sum = 0;
+    var kinds = Object.keys(PART).filter(function (k) { return pool[k].length; });
+    var free = kinds.filter(function (k) { return n < 2 || before[n - 1] !== k || before[n - 2] !== k; });
+    var w = (free.length ? free : kinds).map(function (k) {
+      var from = sources.filter(function (s) { return s.kind === k && subs[s.id]; }).length;
+      return { k: k, to: sum += Math.max(1, Math.min(4, from)) };
+    });
+    var r = Math.random() * sum;
+    return w.filter(function (x) { return r < x.to; })[0].k;
+  }
   var cursor = {};         // vrsta → datum zadnjega prebranega, null = začetek, false = konec
   var pool = {};           // vrsta → prebrani, še neprikazani vnosi
 
@@ -677,15 +693,17 @@
       if (t !== token) return [];
       kinds.forEach(function (k, i) {
         cursor[k] = r[i].length < PART[k] ? false : r[i][r[i].length - 1].published_at;
-        pool[k] = pool[k].concat(k === "article" ? turns(shuffle(r[i])) : k === "shorts" ? mix(r[i]) : rankClips(r[i]));
+        pool[k] = pool[k].concat(k === "article" ? rankArticles(r[i]) : k === "shorts" ? mix(r[i]) : rankClips(r[i]));
       });
-      var out = [], n = 0, extra = tr ? tr.items : [];
+      var out = [], drawn = [], extra = tr ? tr.items : [];
       var left = pool.article.length + pool.shorts.length + pool.video.length;
       var size = Math.min(PAGE, left + extra.length);
       while (out.length < size) {
         if (extra.length && (out.length % 3 === 2 || !left)) { out.push(extra.shift()); continue; } // vsaka tretja je naključna
-        var k = ORDER[n++ % ORDER.length];
-        if (pool[k].length) { out.push(pool[k].shift()); left--; }
+        var k = drawKind(drawn);
+        drawn.push(k);
+        out.push(pool[k].shift());
+        left--;
       }
       return out;
     });
