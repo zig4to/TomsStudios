@@ -192,7 +192,8 @@ body.feed-page {
 /* v mreži stoji pokončen Short ob dveh ležečih karticah */
 .fd-list.is-grid { grid-auto-flow: dense; }
 @media (min-width: 660px) { .is-grid .is-short { grid-row: span 2; } }
-.fd-pic iframe { pointer-events: none; opacity: 0; }
+/* malo čez okvir (ta odreže presežek), sicer na telefonu ob robu ostane vidna črta */
+.fd-pic iframe { inset: -3px auto auto -3px; width: calc(100% + 8px); height: calc(100% + 8px); pointer-events: none; opacity: 0; }
 .fd-pic iframe.is-live { opacity: 1; }
 .fd-meta > span { flex: 1; min-width: 0; }
 .fd-card:not(.is-playing) .fd-sound { display: none; }
