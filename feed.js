@@ -815,13 +815,63 @@
   var loadingPicks = false;
 
   function pickKey(p) { return p.channel || p.source.id; }
-  // dva sorodna kanala, en priljubljen, en vir iz izbora; brez podvojenih in že naročenih
+
+  /* Vrstni red ob vsakem obisku: uteženo naključje (boljši predlogi imajo več možnosti, nihče pa
+     stalnega mesta), že večkrat prikazani in neizbrani padajo, razlogi (»Podobno kot …«) se izmenjujejo. */
+  var SHOWN_KEY = "feed-suggest-shown";
+  var SHOWN_DAYS = 14;
+  var impressions = {};    // ključ → [kolikokrat prikazan, kdaj nazadnje]
+  try { impressions = JSON.parse(localStorage.getItem(SHOWN_KEY)) || {}; } catch (e) {}
+  var counted = {};        // že šteti v tem obisku
+
+  function rank(l) {
+    var now = Date.now(), groups = {}, order = [], out = [];
+    l.map(function (p, i) {
+      var seenBefore = impressions[pickKey(p)];
+      var n = seenBefore && now - seenBefore[1] < SHOWN_DAYS * 864e5 ? seenBefore[0] : 0;
+      var weight = (1 - .5 * i / l.length) * Math.pow(.5, Math.min(n, 6)); // l je urejen po kakovosti
+      return { p: p, key: Math.pow(Math.random(), 1 / weight) };
+    }).sort(function (a, b) { return b.key - a.key; }).forEach(function (x) {
+      if (!groups[x.p.note]) { groups[x.p.note] = []; order.push(x.p.note); }
+      groups[x.p.note].push(x.p);
+    });
+    while (out.length < l.length) order.forEach(function (k) { if (groups[k].length) out.push(groups[k].shift()); });
+    return out;
+  }
+  function countShown(l) {
+    var fresh = l.filter(function (p) { return !counted[pickKey(p)]; });
+    if (!fresh.length) return;
+    fresh.forEach(function (p) {
+      var k = pickKey(p);
+      counted[k] = true;
+      impressions[k] = [((impressions[k] || [0])[0]) + 1, Date.now()];
+    });
+    var keep = {};
+    Object.keys(impressions).forEach(function (k) { if (Date.now() - impressions[k][1] < SHOWN_DAYS * 864e5) keep[k] = impressions[k]; });
+    impressions = keep;
+    try { localStorage.setItem(SHOWN_KEY, JSON.stringify(impressions)); } catch (e) {}
+  }
+  // v vsaki četverici: dva sorodna kanala, en priljubljen, en vir iz izbora, v naključnem vrstnem redu;
+  // brez podvojenih in že naročenih
   function weave(far, local) {
-    var out = [], used = {}, near = far.near.slice(), top = far.top.slice();
+    var out = [], used = {}, near = rank(far.near), top = rank(far.top);
     sources.forEach(function (s) { if (s.channel_id && subs[s.id]) used[s.channel_id] = true; });
-    local = local.slice();
-    while (near.length || top.length || local.length) out = out.concat(near.splice(0, 2), top.splice(0, 1), local.splice(0, 1));
-    return out.filter(function (p) { var k = pickKey(p); return !used[k] && (used[k] = true); });
+    local = rank(local);
+    function fresh(l, n) { // naslednjih n še neuporabljenih
+      var r = [];
+      while (l.length && r.length < n) {
+        var p = l.shift(), k = pickKey(p);
+        if (!used[k]) { used[k] = true; r.push(p); }
+      }
+      return r;
+    }
+    while (near.length || top.length || local.length) {
+      out = out.concat(fresh(near, 2).concat(fresh(top, 1), fresh(local, 1))
+        .map(function (p) { return { p: p, key: Math.random() }; })
+        .sort(function (a, b) { return a.key - b.key; })
+        .map(function (x) { return x.p; }));
+    }
+    return out;
   }
   function fetchPicks() {
     return sb.functions.invoke("feed-suggest", { body: {} }).then(function (r) {
@@ -849,14 +899,19 @@
   }
   function suggest() {
     var t = token, local = catalogPicks();
-    picks = local;
+    picks = []; // do odgovora strežnika »Nalagam …«, da se vrstni red ne zamenja pred očmi
+    counted = {};
     shownPicks = SUGGEST;
     morePicks = loadingPicks = true;
     renderSuggest();
     fetchPicks().then(function (far) {
       if (t !== token) return;
       picks = weave(far, local);
-    }).catch(function () { if (t === token) morePicks = false; }).then(function () {
+    }).catch(function () {
+      if (t !== token) return;
+      morePicks = false;
+      picks = weave({ near: [], top: [] }, local);
+    }).then(function () {
       if (t !== token) return;
       loadingPicks = false;
       renderSuggest();
@@ -883,11 +938,13 @@
   function renderSuggest() {
     var box = $("fdSuggest");
     box.innerHTML = "";
-    box.hidden = !picks.length;
-    if (!picks.length) return;
+    box.hidden = !picks.length && !loadingPicks;
+    if (box.hidden) return;
     box.appendChild(el("h2", "fd-cat", "Priporočeno"));
     var ul = el("ul", "fd-rows");
-    picks.slice(0, shownPicks).forEach(function (p) {
+    var now = picks.slice(0, shownPicks);
+    countShown(now);
+    now.forEach(function (p) {
       var li = rowBase(p.title, p.note, p.image);
       if (p.channel) channelChips(li, p.title, p.channel, sources.filter(function (s) { return s.channel_id === p.channel; }));
       else li.lastChild.appendChild(subChip(p.source));
