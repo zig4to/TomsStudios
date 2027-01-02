@@ -68,20 +68,23 @@
 
     <!-- Izbira virov -->
     <section class="fd-sources" id="fdSources" hidden>
-      <form class="fd-add" id="fdAdd">
-        <label for="fdInput">Poišči ali dodaj vir</label>
-        <div class="fd-add-row">
-          <input id="fdInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ime strani, kanala ali povezava" required maxlength="500" />
-          <button type="submit" class="fd-btn is-main" id="fdAddBtn" hidden>Dodaj</button>
-        </div>
-        <p class="fd-add-msg" id="fdAddMsg" role="status"></p>
-      </form>
+      <!-- računalnik: desni stolpec; telefon: iskanje na vrhu, Priporočeno pod preklopom (feed.css) -->
+      <div class="fd-side">
+        <form class="fd-add" id="fdAdd">
+          <label for="fdInput">Poišči ali dodaj vir</label>
+          <div class="fd-add-row">
+            <input id="fdInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ime strani, kanala ali povezava" required maxlength="500" />
+            <button type="submit" class="fd-btn is-main" id="fdAddBtn" hidden>Dodaj</button>
+          </div>
+          <p class="fd-add-msg" id="fdAddMsg" role="status"></p>
+        </form>
+        <div id="fdSuggest" hidden></div>
+      </div>
       <div id="fdResults" aria-live="polite" hidden></div>
       <div class="fd-part" id="fdPart" role="group" aria-label="Vrsta virov">
         <button type="button" data-part="tube">YouTube kanali</button>
         <button type="button" data-part="article">Strani s članki</button>
       </div>
-      <div id="fdSuggest" hidden></div>
       <div class="fd-filter" id="fdCats"></div>
       <div id="fdCatalog"></div>
     </section>
