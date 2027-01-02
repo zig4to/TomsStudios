@@ -190,8 +190,7 @@
     b.title = v ? "Izklopi zvok" : "Vklopi zvok";
     b.setAttribute("aria-label", b.title);
     if (playerReady) { if (v) player.unMute(); else player.mute(); }
-    if (playing && !playing.ready) soundButton(); // zvok se vklopi, ko se video pokaže
-    else if (playing) { tellClip(v ? "unMute" : "mute"); soundButton(); }
+    if (playing) { tellClip(v ? "unMute" : "mute"); soundButton(); }
   }
   setSound(false);
 
@@ -278,39 +277,22 @@
       (function hello() {
         if (playing !== p || p.heard) return;
         // predvajalnik se ne oglaša → raje pokaži video kot sličico
-        if (tries++ > 12) { p.ready = true; p.frame.classList.add("is-live"); if (sound) tellClip("unMute"); return; }
+        if (tries++ > 12) { p.frame.classList.add("is-live"); return; }
         post({ event: "listening", id: 1, channel: "widget" });
         tellClip("addEventListener", ["onStateChange"]);
         setTimeout(hello, 300);
       })();
     });
   }
-  // YouTube ob začetku za ~3 s pokaže znak za pavzo: ta čas igra nemo pod sličico, nato od začetka
-  var HOLD = 3200;
-  function reveal(p) {
-    if (playing !== p || p.ready) return;
-    tellClip("seekTo", [0, true]);
-    setTimeout(function () {
-      if (playing !== p) return;
-      p.ready = true;
-      if (sound) tellClip("unMute");
-      if (p.state === 1 || p.state === 3) p.frame.classList.add("is-live");
-    }, 250);
-  }
   window.addEventListener("message", function (e) {
     if (!playing || e.origin !== YT_ORIGIN || e.source !== playing.frame.contentWindow) return;
     var d;
     try { d = JSON.parse(e.data); } catch (err) { return; }
-    if (d.info && d.info.duration) playing.duration = d.info.duration;
-    // Shorts previj tik pred koncem, sicer YouTube ob ponovnem zagonu spet pokaže znak
-    if (playing.ready && playing.card._clip.short && d.info && playing.duration > 2 && d.info.currentTime > playing.duration - .6) tellClip("seekTo", [0, true]);
     var state = d.event === "onStateChange" ? d.info : d.info && d.info.playerState;
     if (typeof state !== "number") return;
     playing.heard = true;
     playing.state = state;
-    if (state === 1 && !playing.ready) {
-      if (!playing.held) { playing.held = true; setTimeout(reveal, HOLD, playing); }
-    } else if (state === 1) playing.frame.classList.add("is-live");
+    if (state === 1) playing.frame.classList.add("is-live");
     else if (state !== 3) playing.frame.classList.remove("is-live");
     if (state === 0 && playing.card._clip.short) { tellClip("seekTo", [0, true]); tellClip("playVideo"); }
   });
@@ -331,7 +313,7 @@
   function start(c, hand) {
     stop();
     var clip = c._clip, f = el("iframe");
-    f.src = "https://www.youtube-nocookie.com/embed/" + clip.id + "?autoplay=1&playsinline=1&rel=0&enablejsapi=1&mute=1" +
+    f.src = "https://www.youtube-nocookie.com/embed/" + clip.id + "?autoplay=1&playsinline=1&rel=0&enablejsapi=1&mute=" + (sound ? 0 : 1) +
       "&origin=" + encodeURIComponent(location.origin) + "&controls=0&disablekb=1&fs=0&iv_load_policy=3";
     f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
     f.allowFullscreen = true;
@@ -400,7 +382,6 @@
       if (video) m.addEventListener("click", function () {
         if (playing && playing.card === c) { // kot pri Shorts: prvi klik vklopi zvok, naslednji ustavi
           playing.hand = true;
-          if (!playing.ready) { setSound(true); return; }
           if (playing.heard && playing.state !== 1) tellClip("playVideo");
           else if (!sound) setSound(true);
           else tellClip("pauseVideo");
